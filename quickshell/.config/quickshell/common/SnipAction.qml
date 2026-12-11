@@ -113,11 +113,14 @@ Singleton {
 
         case SnipAction.Action.Ocr:
             return prelude
+                + `SAVE_DIR=${sq(root.saveDir)}; mkdir -p "$SAVE_DIR" || exit 1; `
+                + `OUT="$SAVE_DIR/ocr-$(date +%Y-%m-%d_%H.%M.%S).png"; `
+                + `${crop} "$OUT" || { ${fail("magick crop failed")}; ${dropSource}exit 1; }; `
+                + dropSource
                 + `TMP=$(mktemp /tmp/qs-snip-ocr-XXXXXX.png) || exit 1; `
                 // The 300% upscale is what makes tesseract usable on UI-sized text.
-                + `${crop} -colorspace gray -type grayscale -contrast-stretch 0 -resize 300% "$TMP" `
-                +   `|| { ${fail("magick preprocess failed")}; rm -f "$TMP"; ${dropSource}exit 1; }; `
-                + dropSource
+                + `magick "$OUT" -colorspace gray -type grayscale -contrast-stretch 0 -resize 300% "$TMP" `
+                +   `|| { ${fail("magick preprocess failed")}; rm -f "$TMP"; exit 1; }; `
                 // Zero configuration: whatever tesseract has installed is used.
                 + `LANGS=$(tesseract --list-langs 2>/dev/null | awk 'NR>1 && $1!="osd" {print $1}' | tr '\\n' '+' | sed 's/+$//'); `
                 + `if [ -n "$LANGS" ]; then TEXT=$(tesseract "$TMP" stdout -l "$LANGS" 2>/dev/null); `
@@ -129,20 +132,21 @@ Singleton {
 
         case SnipAction.Action.Search:
             return prelude
+                // Saved before the consent prompt: the capture is kept even if the upload is refused.
+                + `SAVE_DIR=${sq(root.saveDir)}; mkdir -p "$SAVE_DIR" || exit 1; `
+                + `OUT="$SAVE_DIR/search-$(date +%Y-%m-%d_%H.%M.%S).png"; `
+                + `${crop} "$OUT" || { ${fail("magick crop failed")}; ${dropSource}exit 1; }; `
+                + dropSource
                 + `CONSENT=${sq(root.consentFile)}; `
                 + `if [ ! -f "$CONSENT" ]; then `
                 +   `ACT=$(notify-send -a 'Snip' 'REVERSE IMAGE SEARCH' `
                 +     sq(`Il ritaglio verra caricato su ${root.uploadEndpoint} (host pubblico anonimo) e il link aperto su Google Lens.`)
                 +     ` -u critical -t 20000 --action='ok=Ho capito, procedi' --action='no=Annulla' || true); `
                 // Timing out counts as refusal: the default must never upload.
-                +   `if [ "$ACT" != "ok" ]; then ${dropSource}exit 0; fi; `
+                +   `if [ "$ACT" != "ok" ]; then exit 0; fi; `
                 +   `mkdir -p "$(dirname "$CONSENT")" && date -Is > "$CONSENT"; `
                 + `fi; `
-                + `TMP=$(mktemp /tmp/qs-snip-search-XXXXXX.png) || exit 1; `
-                + `${crop} "$TMP" || { ${fail("magick crop failed")}; rm -f "$TMP"; ${dropSource}exit 1; }; `
-                + dropSource
-                + `URL=$(curl -sf --max-time 30 -F files[]=@"$TMP" ${sq(root.uploadEndpoint)} | jq -r '.files[0].url // empty'); `
-                + `rm -f "$TMP"; `
+                + `URL=$(curl -sf --max-time 30 -F files[]=@"$OUT" ${sq(root.uploadEndpoint)} | jq -r '.files[0].url // empty'); `
                 + `if [ -z "$URL" ]; then ${fail("upload non riuscito")}; exit 1; fi; `
                 + `xdg-open ${sq(root.searchEngineUrl)}"$URL"`;
 
