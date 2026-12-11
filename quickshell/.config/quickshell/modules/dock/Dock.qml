@@ -21,6 +21,7 @@ import QtQuick
 import QtQuick.Shapes
 import QtQuick.Effects
 import "../../common"
+import "../../common/effects"
 import "../../common/Colors.js" as CP
 
 Item {
@@ -351,6 +352,43 @@ Item {
             Behavior on strokeColor { ColorAnimation { duration: 180 } }
 
             PathSvg { path: root.wavePath }
+        }
+    }
+
+    // -- Unread reply ---------------------------------
+    // Red light on the border at the chat icon while a reply waits unseen.
+    // Hovering the dock counts as seeing it
+    Connections {
+        target: root.drawerState
+        function onDockOpenChanged() { if (root.drawerState.dockOpen) AiState.unread = false }
+    }
+
+    Pulse { id: unreadPulse; running: AiState.unread; from: 0.25; to: 1; halfMs: 550; sine: true }
+
+    Item {
+        visible: AiState.unread
+        opacity: unreadPulse.k
+        x: root.rightSide ? root.width - width : 0
+        y: root.aiSlotCenterY - height / 2
+        width: 22
+        height: 54
+
+        // Halo, fading away from the border
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: CP.alpha(Theme.red, root.rightSide ? 0 : 0.45) }
+                GradientStop { position: 1; color: CP.alpha(Theme.red, root.rightSide ? 0.45 : 0) }
+            }
+        }
+        // The light itself, flush with the edge
+        Rectangle {
+            x: root.rightSide ? parent.width - width : 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: 3
+            height: 30
+            color: Theme.red
         }
     }
 

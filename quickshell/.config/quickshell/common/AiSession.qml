@@ -546,6 +546,11 @@ Item {
                         for (const c of (ev?.message?.content ?? []))
                             if (c.type === "tool_use") root.toolStarted(c.name, c.input, c.id)
                         if (ev.error === "authentication_failed") root.authLost()
+                        // An API error (usage limit, overload...) is a synthetic
+                        // message with no deltas: its text is only here
+                        else if (ev.error) root.sessionError((ev.message?.content ?? [])
+                            .filter(c => c.type === "text").map(c => c.text).join("\n")
+                            || ev.error)
                         const u = ev?.message?.usage
                         if (u) root._contextTokens = (u.input_tokens ?? 0)
                             + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)

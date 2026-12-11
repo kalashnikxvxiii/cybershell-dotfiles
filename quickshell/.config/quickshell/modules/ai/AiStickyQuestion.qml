@@ -103,10 +103,7 @@ Item {
                 width: flick.width
                 height: msg.height
                 cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    root.view.pinned = false
-                    root.view.positionViewAtIndex(root.index, ListView.Beginning)
-                }
+                onClicked: root.view.jumpTo(root.index)
             }
         }
 

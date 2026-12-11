@@ -404,9 +404,37 @@ Item {
         // scrolled up to read something: then hold position until they come back.
         // Once per frame at most: a burst of height changes is one jump
         property bool pinned: true
-        onMovementEnded: pinned = atYEnd
+        // Unpinned as soon as the user scrolls: a jump to the end in the
+        // middle of their scroll would fight it
+        onMovementStarted: pinned = false
+        onMovementEnded: { pinned = atYEnd; heldY = contentY }
         onCountChanged: if (pinned) Qt.callLater(positionViewAtEnd)
         onContentHeightChanged: if (pinned) Qt.callLater(positionViewAtEnd)
+            else Qt.callLater(_hold)
+
+        // Unpinned, the user's position is the truth: a row laid out again
+        // shrinks the content for a moment, the view is clamped, and it would
+        // stay there (at the top) once the content grows back
+        property real heldY: 0
+        onContentYChanged: if (moving) heldY = contentY
+            else if (!pinned) Qt.callLater(_hold)
+        function _hold() {
+            if (pinned || moving) return
+            const y = Math.max(originY, Math.min(heldY, originY + contentHeight - height))
+            if (Math.abs(contentY - y) > 0.5) contentY = y
+        }
+
+        // A jump the user asked for, not one to undo
+        function jumpTo(index) {
+            pinned = false
+            positionViewAtIndex(index, ListView.Beginning)
+            heldY = contentY
+        }
+
+        function scrollToEnd() {
+            pinned = true
+            positionViewAtEnd()
+        }
 
         // Another tab is another transcript: it opens at its end
         Connections {
@@ -501,6 +529,31 @@ Item {
         anchors { top: list.top; left: list.left; right: list.right }
         view: list
         rows: root.rows
+    }
+
+    // Back to the latest message, whenever the end of the transcript is out of sight
+    Item {
+        anchors.horizontalCenter: list.horizontalCenter
+        anchors.bottom: list.bottom
+        anchors.bottomMargin: 6
+        width: 30
+        height: 22
+        visible: !list.pinned && list.count > 0
+            && list.contentY < list.originY + list.contentHeight - list.height - 40
+
+        CutShape {
+            anchors.fill: parent
+            fillColor: Theme.void2
+            cutBottomLeft: 6
+        }
+
+        AiIconButton {
+            anchors.fill: parent
+            glyph: ""
+            glyphSize: 11
+            accent: Theme.magenta
+            onTriggered: list.scrollToEnd()
+        }
     }
 
     // What the turn is doing, between the transcript and the composer

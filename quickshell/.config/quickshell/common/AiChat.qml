@@ -115,6 +115,8 @@ Scope {
     // Anything a save has to record moved: one signal for AiState to listen
     // to, instead of one handler per field per tab
     signal changed()
+    // A reply was committed to the transcript
+    signal replied()
 
     readonly property AiSession session: AiSession { effort: root.effort }
 
@@ -697,6 +699,7 @@ Scope {
                     [Object.assign({}, root.live, { at: root.liveAt })]
                 )
                 root.live = null
+                root.replied()
             }
             root._turnDone = false
             if (root.queued.length > 0) Qt.callLater(root._dequeue)

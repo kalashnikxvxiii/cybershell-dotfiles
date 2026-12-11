@@ -77,6 +77,7 @@ Singleton {
         const c = chatComp.createObject(root, { effort: root._newEffort })
         c.session.model = root._newModel
         c.changed.connect(saveTimer.restart)
+        c.replied.connect(() => { if (!root.open) root.unread = true })
         return c
     }
 
@@ -414,6 +415,16 @@ Singleton {
     }
 
     function close() { root.open = false }
+
+    // A reply landed while the drawer was closed: the dock pulses red on its
+    // icon for a few seconds, or until the dock is hovered or the drawer opens
+    property bool unread: false
+    onOpenChanged: if (root.open) root.unread = false
+    Timer {
+        interval: 6000
+        running: root.unread
+        onTriggered: root.unread = false
+    }
 
     // Same screen closes, another screen moves the drawer there
     function toggleFrom(screen) {
