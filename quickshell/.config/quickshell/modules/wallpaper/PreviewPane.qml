@@ -5,9 +5,14 @@ import QtQuick
 import QtQuick.Effects
 import Qt.labs.folderlistmodel
 import CyberWallpaper
+import Quickshell
+import Quickshell.Io
 
 Item {
     id: root
+
+    // False on screens whose picker is not the open one: skips the render
+    property bool active: true
 
     FolderListModel {
         id: samples
@@ -33,6 +38,52 @@ Item {
     property bool   _showFirst:     true
     property bool   _paused:        false
 
+    // ── skwd preview ──────────────────────────────
+    // skwd effects don't exist in the plugin: skwd-wall-vk renders them
+    // headless into a cached clip that plays over the WallpaperLayer
+    property string _skwdClip: ""
+    property bool   _skwdBusy: false
+    readonly property int _skwdDurationMs:
+        Math.max(50, Math.min(10000, Math.round(TransitionConfig.transitionDuration * 1000)))
+    readonly property string _skwdKey:
+        active && TransitionConfig.isSkwd && TransitionConfig.editorOpen && sample1 !== "" && sample2 !== ""
+            ? [TransitionConfig.transitionType, _skwdDurationMs, sample1, sample2].join("|")
+            : ""
+    on_SkwdKeyChanged: {
+        _skwdClip = ""
+        skwdProc.running = false
+        _skwdBusy = false
+        if (_skwdKey !== "") skwdDebounce.restart()
+    }
+
+    Timer {
+        id: skwdDebounce
+        interval: 250
+        onTriggered: {
+            if (root._skwdKey === "") return
+            skwdProc.command = [
+                Quickshell.env("HOME") + "/.config/quickshell/scripts/skwd-preview.sh",
+                TransitionConfig.transitionType.slice(5), String(root._skwdDurationMs),
+                root.sample1, root.sample2
+            ]
+            root._skwdBusy = true
+            skwdProc.running = true
+        }
+    }
+
+    Process {
+        id: skwdProc
+        // A process that fails to start never finishes its stream
+        onRunningChanged: if (!running) root._skwdBusy = false
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var p = text.trim()
+                if (p !== "") root._skwdClip = "file://" + p
+                root._skwdBusy = false
+            }
+        }
+    }
+
     function shuffleSamples() {
         if (samples.count < 2) return
         var i1 = Math.floor(Math.random() * samples.count)
@@ -47,6 +98,7 @@ Item {
     Connections {
         target: TransitionConfig
         function onPreviewReplayRequested() {
+            if (TransitionConfig.isSkwd) { skwdClip.currentFrame = 0; return }
             if (root.sample1 !== "" && root.sample2 !== "") {
                 root._showFirst = !root._showFirst
                 cycleTimer.restart()
@@ -57,7 +109,7 @@ Item {
     Timer {
         id: cycleTimer
         interval: Math.max(2000, (TransitionConfig.transitionDuration * 1000) + 1500)
-        running: root.visible && root.sample1 !== "" && root.sample2 !== "" && root.sample1 !== root.sample2 && !root._paused
+        running: root.visible && root.sample1 !== "" && root.sample2 !== "" && root.sample1 !== root.sample2 && !root._paused && !TransitionConfig.isSkwd
         repeat: true
         onTriggered: root._showFirst = !root._showFirst
     }
@@ -117,7 +169,7 @@ Item {
                     backdropSaturation: -0.2
                     blurRadius: 30
 
-                    transitionType:     TransitionConfig.transitionType
+                    transitionType:     TransitionConfig.pluginType
                     transitionDuration: TransitionConfig.transitionDuration
                     transitionFps:      TransitionConfig.transitionFps
                     transitionStep:     TransitionConfig.transitionStep
@@ -126,6 +178,28 @@ Item {
                     transitionBezier:   TransitionConfig.transitionBezier
                     transitionWave:     TransitionConfig.transitionWave
                     invertY:            TransitionConfig.invertY
+                }
+
+                // skwd effect clip (see _skwdKey); covers the plugin's fade
+                AnimatedImage {
+                    id: skwdClip
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    visible: TransitionConfig.isSkwd && root._skwdClip !== ""
+                    source: root._skwdClip
+                    fillMode: Image.PreserveAspectCrop
+                    cache: false
+                    playing: visible && root.visible && !root._paused
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    visible: TransitionConfig.isSkwd && root._skwdBusy
+                    text: "RENDERING " + TransitionConfig.transitionType.slice(5).toUpperCase()
+                    font.family: Theme.font
+                    font.pixelSize: 9
+                    font.letterSpacing: 2
+                    color: Theme.amber
                 }
 
                 // VHS effects bundle - scanlines + random micro-glitches

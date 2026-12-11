@@ -1,5 +1,5 @@
 {
-  "type": "random",
+  "type": "random-all",
   "duration": 2,
   "fps": 30,
   "step": 90,

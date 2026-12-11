@@ -9,11 +9,29 @@ Item {
     property string selectedType: "fade"
     signal typeSelected(string type)
 
+    function _skwd(names) { return names.map(function(n) { return "skwd:" + n }) }
+
+    readonly property var _labels: ({ "random": "AWWW", "skwd:random": "SKWD", "random-all": "ALL" })
+    function _label(t) { return _labels[t] || t.replace("skwd:", "").toUpperCase() }
+
     readonly property var groups: [
         { name: "BASIC",   accent: Theme.yellow,  types: ["none", "fade"] },
         { name: "WIPE",    accent: Theme.cyan,    types: ["left", "right", "top", "bottom", "wipe"] },
         { name: "RADIAL",  accent: Theme.magenta, types: ["grow", "outer"] },
-        { name: "SPECIAL", accent: Theme.neon,    types: ["wave", "rand-wipe", "random"] }
+        { name: "SPECIAL", accent: Theme.neon,    types: ["wave", "rand-wipe"] },
+        { name: "SHUFFLE", accent: Theme.neon,    types: ["random", "skwd:random", "random-all"] },
+        { name: "SKWD // SAND", accent: Theme.amber, types: _skwd([
+            "sand-bloom", "sand-maelstrom", "sand-murmuration", "sand-donut", "sand-globe",
+            "sand-helix", "sand-galaxy", "sand-mobius", "sand-tornado"]) },
+        { name: "SKWD // SHADER", accent: Theme.red, types: _skwd([
+            "pixelate", "iris", "glitch", "voronoi-shatter", "heat-melt", "plasma-flow",
+            "ink-splash", "smoke", "chromatic-bloom", "inkwell-drop", "pixelfade-wave",
+            "soft-warp-fade", "zoom-blur-pull", "mosaic-tumble", "crosswarp", "morph",
+            "circle-crop", "colour-distance", "crossfade", "directional", "directional-scaled",
+            "glitch-displace", "polka-dots-curtain", "puzzle-right", "crosshatch",
+            "directional-wipe", "fadecolor", "parametric-glitch", "perlin", "randomsquares"]) },
+        { name: "SKWD // STUDIO", accent: Theme.yellow, types: _skwd([
+            "photo-cutout", "slat-turn", "crop-relay", "sunlit-arcade", "paper-heart"]) }
     ]
 
     implicitHeight: column.implicitHeight
@@ -104,7 +122,7 @@ Item {
                             Text {
                                 id: chipText
                                 anchors.centerIn: parent
-                                text: chipItem.modelData.toUpperCase()
+                                text: root._label(chipItem.modelData)
                                 font.family: Theme.font
                                 font.pixelSize: 9
                                 font.letterSpacing: 1.5

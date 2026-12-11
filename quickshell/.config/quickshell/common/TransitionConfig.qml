@@ -22,6 +22,12 @@ QtObject {
     property int    transitionStep:     90
     property int    transitionFps:      30
 
+    // skwd-paper effects are stored as "skwd:<effect>"; the plugin only knows
+    // the awww types, so it (and the editor preview) falls back to a fade
+    readonly property bool   isSkwd:     transitionType.indexOf("skwd:") === 0
+    readonly property string pluginType: isSkwd ? "fade"
+        : transitionType === "random-all" ? "random" : transitionType
+
     // ── User custom bezier presets ────────────────────
     // Each entry: { name: "...", x1, y1, x2, y2 }
     property var userPresets: []

@@ -421,7 +421,9 @@ _transition_flags() {
         def opt(key; flag):
             if has(key) and (.[key] | tostring) != "" and (.[key] | tostring) != "null"
             then "\(flag)=\(.[key])" else empty end;
-        opt("type";     "--transition-type"),
+        if (.type // "" | tostring) == "random-all" then "--transition-type=random"
+        elif (.type // "" | tostring | startswith("skwd:")) then "--transition-type=fade"
+        else opt("type"; "--transition-type") end,
         opt("duration"; "--transition-duration"),
         opt("fps";      "--transition-fps"),
         opt("step";     "--transition-step"),
@@ -432,11 +434,100 @@ _transition_flags() {
     ' "$cfg" 2>/dev/null
 }
 
+# ---------------------------------------------------------------------------
+# skwd-paper transitions ("skwd:<effect>" types in transitions.json)
+# ---------------------------------------------------------------------------
+# skwd-wall-vk sits on top of awww only while the effect runs: it shows the
+# current frame and holds, we release it, awww switches to the target
+# underneath halfway through, and vk exits by itself once the effect ends.
+# skwd-paper-v2 is not used: its still renderer flashes the target first.
+
+_skwd_effect() {
+    local cfg="$HOME/.config/quickshell/transitions.json"
+    [ -f "$cfg" ] || return
+    local effect
+    effect=$(jq -r '(.type // "") | if . == "random-all" then .
+        elif startswith("skwd:") then ltrimstr("skwd:") else empty end' "$cfg" 2>/dev/null)
+    # random-all: coin flip between the two families, each picks its own.
+    # SRANDOM, not RANDOM: RANDOM repeats inside $(...) subshells
+    if [ "$effect" = "random-all" ]; then
+        (( SRANDOM % 2 )) && effect="random" || effect=""
+    fi
+    echo "$effect"
+}
+
+_skwd_duration_ms() {
+    jq -r '[50, ((.duration // 1.5) * 1000 | floor), 10000] | sort | .[1]' \
+        "$HOME/.config/quickshell/transitions.json" 2>/dev/null || echo 1500
+}
+
+# Returns 1 when the effect could not start; the caller falls back to awww.
+skwd_transition() {
+    local screen="$1" img="$2" effect="$3"
+    command -v skwd-wall-vk >/dev/null 2>&1 || return 1
+
+    local cur
+    cur=$(awww query 2>/dev/null | grep "^: $screen:" | sed 's/.*image: //')
+    [ -f "$cur" ] && [ "$cur" != "$img" ] || return 1
+    # The overlay path is only verified on still images
+    [[ "$cur" == *.gif || "$img" == *.gif ]] && return 1
+
+    local pidfile="${XDG_RUNTIME_DIR:-/tmp}/qs-skwd-vk-${screen}"
+    local old
+    old=$(cat "$pidfile" 2>/dev/null)
+    [ -n "$old" ] && kill "$old" 2>/dev/null
+
+    local dur dir vk ctl i
+    dur=$(_skwd_duration_ms)
+    dir=$(mktemp -d) || return 1
+    mkfifo "$dir/ctl" || { rm -rf "$dir"; return 1; }
+    skwd-wall-vk "$screen" "$img" --transition-from "$cur" --shader "$effect" \
+        --duration-ms "$dur" --transition-hold --fill-mode fill --mute true \
+        --layer background <"$dir/ctl" >"$dir/log" 2>&1 &
+    vk=$!
+    # vk quits when its stdin closes: this fd stays open until it is done
+    exec {ctl}>"$dir/ctl"
+
+    # Ready = the current frame is on screen and the effect is on hold
+    for ((i = 0; i < 150; i++)); do
+        grep -q "paper.ready" "$dir/log" && break
+        kill -0 "$vk" 2>/dev/null || break
+        sleep 0.02
+    done
+    if ! grep -q "paper.ready" "$dir/log"; then
+        exec {ctl}>&-
+        kill "$vk" 2>/dev/null
+        rm -rf "$dir"
+        return 1
+    fi
+
+    echo "$vk" > "$pidfile"
+    echo '{"to":"","pause":false}' >&"$ctl"
+    (
+        sleep "$(awk -v d="$dur" 'BEGIN { print d / 2000 }')"
+        # A newer apply took this screen over: awww is its business now
+        [ "$(cat "$pidfile" 2>/dev/null)" = "$vk" ] \
+            && awww img "$img" --outputs "$screen" --transition-type none
+        for ((i = 0; i < (dur + 3000) / 50; i++)); do
+            kill -0 "$vk" 2>/dev/null || break
+            sleep 0.05
+        done
+        kill "$vk" 2>/dev/null
+        [ "$(cat "$pidfile" 2>/dev/null)" = "$vk" ] && rm -f "$pidfile"
+        rm -rf "$dir"
+    ) >/dev/null 2>&1 &
+    exec {ctl}>&-
+    return 0
+}
+
 awww_transition() {
     local screen="$1"
     local img="$2"
     local final_img
     final_img=$(make_blur_composite "$screen" "$img")
+    local effect
+    effect=$(_skwd_effect)
+    [ -n "$effect" ] && skwd_transition "$screen" "$final_img" "$effect" && return
     local flags=()
     while IFS= read -r f; do
         [ -n "$f" ] && flags+=("$f")

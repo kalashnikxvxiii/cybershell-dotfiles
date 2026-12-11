@@ -44,7 +44,7 @@ ShellRoot {
                     blurRadius: 40
 
                     // Live binding to the singleton's properties - no restart needed
-                    transitionType:         TransitionConfig.transitionType
+                    transitionType:         TransitionConfig.pluginType
                     transitionDuration:     TransitionConfig.transitionDuration
                     transitionFps:          TransitionConfig.transitionFps
                     transitionStep:         TransitionConfig.transitionStep

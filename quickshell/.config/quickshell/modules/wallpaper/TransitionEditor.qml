@@ -7,6 +7,7 @@ import QtQuick.Effects
 
 Item {
     id: root
+    property bool previewActive: true
     anchors.fill: parent
     visible: TransitionConfig.editorOpen
     z: 1000
@@ -195,6 +196,7 @@ Item {
                             NumericField {
                                 width: parent.width
                                 label: "FPS"
+                                visible: !TransitionConfig.isSkwd
                                 value: TransitionConfig.transitionFps
                                 minValue: 1; maxValue: 240; isInt: true
                                 onValueEdited: function(v) { TransitionConfig.transitionFps = v }
@@ -202,6 +204,7 @@ Item {
                             NumericField {
                                 width: parent.width
                                 label: "Step"
+                                visible: !TransitionConfig.isSkwd
                                 value: TransitionConfig.transitionStep
                                 minValue: 1; maxValue: 255; isInt: true
                                 onValueEdited: function(v) { TransitionConfig.transitionStep = v }
@@ -346,6 +349,8 @@ Item {
                 Item {
                     width: 300
                     height: parent.height
+                    opacity: TransitionConfig.isSkwd ? 0.35 : 1
+                    enabled: !TransitionConfig.isSkwd
 
                     CutShape {
                         anchors.fill: parent
@@ -750,6 +755,7 @@ Item {
                     PreviewPane {
                         anchors.fill: parent
                         anchors.margins: 14
+                        active: root.previewActive
                     }
                 }
             }
