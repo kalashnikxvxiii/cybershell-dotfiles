@@ -213,6 +213,20 @@ hl.window_rule({
     no_glow = true,
 })
 
+-- Wine-Wayland: quando il gioco perde il focus ri-chiede il fullscreen "su questo monitor" e Hyprland
+-- lo trascinava nel workspace attivo (es. aprendo il launcher da un altro workspace). fullscreenoutput
+-- ignora solo il monitor della richiesta; maximize resta soppresso come per tutte le finestre (rules.lua).
+hl.window_rule({
+    name           = "games-stay-on-workspace",
+    match          = { tag = "game" },
+    suppress_event = "maximize fullscreenoutput",
+})
+hl.window_rule({
+    name           = "games-stay-on-workspace-proton",
+    match          = { class = "^steam_app_.*" },  -- statica: vale anche prima che games.lua metta il tag
+    suppress_event = "maximize fullscreenoutput",
+})
+
 -- Giochi che dichiarano content-type "game" anche dopo l'apertura
 hl.window_rule({
     name    = "games-content-type",

@@ -287,6 +287,7 @@ hl.config({
         enable_swallow              = true,
         swallow_regex               = "^(kitty)$",
         initial_workspace_tracking  = 1,
+        vrr                         = 2,  -- VRR solo a schermo intero (giochi), niente flicker sul desktop
     },
 
     -- vfr moved from misc: on debug: starting from Hyprland 0.55
@@ -318,7 +319,7 @@ hl.config({
 hl.config({
     group = {
         col = {
-            border_active          = "rgba(fcec0cee)", -- corpo yellow
+            border_active          = "rgba(fcec0cee)", -- body yellow
             border_inactive        = "rgba(1a1a2e88)",
             border_locked_active   = "rgba(c5003cee)", -- danger red
             border_locked_inactive = "rgba(c5003c66)",

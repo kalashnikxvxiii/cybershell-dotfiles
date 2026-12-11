@@ -19,3 +19,9 @@ hl.config({
 
 -- See https://wiki.hypr.land/Configuring/Gestures
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+
+-- Touchpad DualShock: niente cursore dal compositor, i giochi lo leggono comunque via evdev/hidraw
+-- Il nome cambia tra USB ("sony-interactive-entertainment-…") e Bluetooth ("wireless-controller-…")
+for _, n in ipairs({ "sony-interactive-entertainment-wireless-controller-touchpad", "wireless-controller-touchpad" }) do
+    hl.device({ name = n, enabled = false })
+end

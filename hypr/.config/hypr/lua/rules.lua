@@ -37,6 +37,20 @@ hl.window_rule({
     no_focus = true,
 })
 
+-- Popup Wine/Proton senza titolo (es. <select> di Electron in Vortex): se prendono il focus
+-- la finestra madre si disattiva e Chromium chiude subito il menu.
+hl.window_rule({
+    name  = "wine-popup-no-focus",
+    match = {
+        class      = "^steam_app_.*",
+        title      = "^$",
+        xwayland   = true,
+        float      = true,
+        fullscreen = false,
+    },
+    no_focus = true,
+})
+
 hl.window_rule({
     name  = "move-hyprland-run",
     match = { class = "hyprland-run" },
@@ -342,11 +356,11 @@ hl.window_rule({
 })
 
 -- Stremio + client alternativi (Harbor): always opaque, no blur, no dim when no-focused
--- Real Electron class reverse-DNS: com.stremio.stremio
+-- Classi: com.stremio.stremio (Electron) e "Stremio" (build XWayland)
 -- Harbor (Tauri): class runtime "Harbor", StartupWMClass "harbor" -> matcho entrambe
 hl.window_rule({
     name    = "stremio-opaque",
-    match   = { class = "^(com\\.stremio\\.stremio|[Hh]arbor)$" },
+    match   = { class = "^(com\\.stremio\\.stremio|[Ss]tremio|[Hh]arbor)$" },
     opacity = "override 1.0 override 1.0 override 1.0",
     opaque  = true,
     no_blur = true,

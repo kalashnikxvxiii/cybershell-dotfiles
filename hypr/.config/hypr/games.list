@@ -7,3 +7,7 @@
 class:^last%-lantern$
 class:^Last Lantern$
 title:^Last Lantern
+class:^steam_app_397950$
+
+# Blender (modellazione: niente trasparenza/blur/dim)
+class:^blender$

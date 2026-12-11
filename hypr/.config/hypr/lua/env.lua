@@ -28,3 +28,7 @@ hl.env("XDG_DATA_DIRS", "/var/lib/flatpak/exports/share:" .. os.getenv("HOME") .
 -- hl.permission({ binary = "/usr/(bin|local/bin)/grim",                            type = "screencopy", mode = "allow" })
 -- hl.permission({ binary = "/usr/(lib|libexec|lib64)/xdg-desktop-portal-hyprland", type = "screencopy", mode = "allow" })
 -- hl.permission({ binary = "/usr/(bin|local/bin)/hyprpm",                          type = "plugin",     mode = "allow" })
+
+-- Cache shader NVIDIA: il default è 1 GB condiviso da tutte le app; Cyberpunk con RT la satura e ricompila gli shader (stutter)
+hl.env("__GL_SHADER_DISK_CACHE_SIZE",         "12000000000")
+hl.env("__GL_SHADER_DISK_CACHE_SKIP_CLEANUP", "1")
