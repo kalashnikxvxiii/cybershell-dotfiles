@@ -27,7 +27,8 @@ hl.on("hyprland.start", function()
     -- Watchdog: qs gives up if its own restart crashes within 10 s (GPU still exhausted); retry every 10 s.
     -- Only the main shell counts: the panel instances (qs@*.service) and cyberlab all run with -p,
     -- and a dead shell nobody reaped yet (zombie) is not alive
-    hl.exec_cmd([[while :; do pgrep -ax -r R,S,D,T 'quickshell|qs' | grep -qv -- ' -p ' || quickshell -n >$XDG_RUNTIME_DIR/quickshell.log 2>&1; sleep 10; done]])
+    -- unset: the exec token pins every app launched from the shell to the first one's workspace
+    hl.exec_cmd([[unset HL_INITIAL_WORKSPACE_TOKEN; while :; do pgrep -ax -r R,S,D,T 'quickshell|qs' | grep -qv -- ' -p ' || quickshell -n >$XDG_RUNTIME_DIR/quickshell.log 2>&1; sleep 10; done]])
     -- Panels in their own Quickshell process (systemd/qs@.service). The variables are the ones
     -- env.lua and nvidia.lua set and the systemd user manager lacks: without them the panel
     -- would get the default cursor and miss the NVIDIA setup

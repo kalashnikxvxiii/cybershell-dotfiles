@@ -8,8 +8,7 @@ hl.config({
             enabled = true,
 
             -- Mode: "rotate" | "tilt" | "stretch" | "none"
-            -- Start with tilt (more subtle and safe)
-            mode = "tilt",
+            mode = "stretch",
 
             -- Speed ​​threshold below which no deformation is applied (pixels)
             threshold = 2,
@@ -22,7 +21,7 @@ hl.config({
 
             -- Stretch: stretch the cursor base on velocity
             stretch = {
-                limit = 3000,
+                limit = 1000,
                 activation = "quadratic",
             },
 
