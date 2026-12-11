@@ -18,7 +18,7 @@ Scope {
         anchors { top: true; bottom: true; left: true; right: true }
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
-        visible: HudState.enabled
+        visible: HudState.active
         WlrLayershell.layer: HudState.onTop ? WlrLayer.Top : WlrLayer.Bottom
         WlrLayershell.namespace: "qs-hud"
 

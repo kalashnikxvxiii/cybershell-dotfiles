@@ -11,6 +11,9 @@ Singleton {
     id: root
 
     property bool enabled: true
+    // gamemode.sh: unmaps the HUD while a game runs (frees ~150 MB VRAM) without touching the saved choice
+    property bool gamePaused: false
+    readonly property bool active: enabled && !gamePaused
     // Below the windows like a wallpaper, or above them without taking the pointer
     property bool onTop: false
     // By screen name: how far the Sonar card has grown to the left, in pixels
@@ -146,7 +149,7 @@ Singleton {
     Timer {
         interval: 2000
         repeat: true
-        running: root.enabled
+        running: root.active
         triggeredOnStart: true
         onTriggered: snapshot.running = true
     }

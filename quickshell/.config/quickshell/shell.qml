@@ -82,6 +82,7 @@ ShellRoot {
         target: "hud"
         function toggle(): void { HudState.toggle() }
         function toggleLayer(): void { HudState.toggleLayer() }
+        function gamePause(on: bool): void { HudState.gamePaused = on }
     }
 
     // Lyrics server: only alive while Spotify is running

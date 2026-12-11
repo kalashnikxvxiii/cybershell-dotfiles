@@ -19,6 +19,22 @@ esac
 if [ "$TURN_ON" = 1 ]; then
     # First, before the game allocates: the engines hold ~1.4 GB of VRAM
     "$THEMER" wpe-pause
+    # Quickshell wallpaper (~160 MB) and desktop HUD (~190 MB) leave their VRAM to the game; awww keeps the still frame
+    systemctl --user stop qs@wallpaper.service
+    qs ipc call hud gamePause true >/dev/null 2>&1
+    # Cyberpunk only: the gsr replay holds ~220 MB of VRAM (capture + encoder; the buffer itself is in RAM).
+    # Background: at gamemode start the launcher may not have spawned the game yet.
+    (
+        for _ in $(seq 1 30); do
+            if pgrep -f 'REDprelauncher[.]exe|bin.x64.Cyberpunk2077[.]exe' >/dev/null; then
+                gsr-ui-cli stop-replay && touch "/run/user/$(id -u)/gsr-replay-paused"
+                break
+            fi
+            sleep 1
+        done
+    ) >/dev/null 2>&1 &
+    # Capri lascia la 5070 al gioco e passa sulla RX 6600 (se spenta segna solo la modalità)
+    "$HOME/.local/bin/capri-mode" game
     he 'hl.config({
         animations  = { enabled = false },
         decoration  = {
@@ -60,6 +76,11 @@ else
             borders_plus_plus = {add_borders = 2 },
         },
     })'
+    # Only a replay this script stopped comes back
+    rm "/run/user/$(id -u)/gsr-replay-paused" 2>/dev/null && gsr-ui-cli start-replay >/dev/null 2>&1
+    systemctl --user start qs@wallpaper.service
+    qs ipc call hud gamePause false >/dev/null 2>&1
     "$THEMER" wpe-resume
+    "$HOME/.local/bin/capri-mode" normal
     hyprctl notify 1 4000 "rgb(ea00d9)" "  GAMEMODE OFF"
 fi
