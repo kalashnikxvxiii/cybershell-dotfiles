@@ -18,6 +18,8 @@ Item {
 
     property bool   favoritesOnly:  false
     property int    favCount:       0
+    property bool   hiddenShown:    false       // hidden wallpapers back in the carousel
+    property int    hiddenCount:    0
     
     signal searchResultClicked(string thumbPath, string fullUrl)
     signal localFilterChanged(string keywords)
@@ -54,6 +56,216 @@ Item {
         anchors.leftMargin: 12
         anchors.rightMargin: 12
         spacing: 6
+        
+        // ── Layout: L or click = next, right click = previous ──────────
+        Item {
+            id: layoutChip
+            // Fixed to the longest name so switching never shifts the bar
+            Layout.preferredWidth: layoutMetrics.width + 34
+            Layout.preferredHeight: 28
+
+            TextMetrics {
+                id: layoutMetrics
+                font: layoutLabel.font
+                text: "COLLECTION"
+            }
+
+            CutShape {
+                anchors.fill: parent
+                fillColor: CP.alpha(Theme.magenta, layoutMa.containsMouse ? 0.22 : 0.1)
+                strokeColor: CP.alpha(Theme.magenta, layoutMa.containsMouse ? 0.9 : 0.55)
+                strokeWidth: 1
+                inset: 0.5
+                cutTopLeft: 4
+                cutBottomRight: 4
+            }
+
+            Row {
+                anchors.centerIn: parent
+                spacing: 6
+                transform: Translate { id: layoutShift }
+                Text {
+                    text: "\u25E2"
+                    color: Theme.magenta
+                    font.pixelSize: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Text {
+                    id: layoutLabel
+                    text: WallpaperState.layoutMode.toUpperCase()
+                    font.family: Theme.font
+                    font.pixelSize: 11
+                    font.letterSpacing: 2
+                    font.bold: true
+                    color: Theme.magenta
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            GlitchAnim {
+                id: layoutGlitch
+                labelTarget: layoutLabel
+                shiftTarget: layoutShift
+                baseColor: Theme.magenta
+                c1: Theme.cyan
+            }
+            Connections {
+                target: WallpaperState
+                function onLayoutModeChanged() { layoutGlitch.restart() }
+            }
+
+            MouseArea {
+                id: layoutMa
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => WallpaperState.cycleLayout(mouse.button === Qt.RightButton ? -1 : 1)
+            }
+        }
+
+        // ── The Wall's arrangement or Geometric's curve; click = next, right = previous ──
+        Item {
+            id: variantChip
+            readonly property bool hex: WallpaperState.layoutMode === "geometric"
+            readonly property bool shown: WallpaperState.layoutMode === "wall" || hex
+            Layout.preferredWidth: shown ? variantMetrics.width + 22 : 0
+            Layout.preferredHeight: 28
+            Layout.leftMargin: shown ? 0 : -6
+            opacity: shown ? 1 : 0
+            clip: true
+
+            Behavior on Layout.preferredWidth { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on Layout.leftMargin     { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on opacity               { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+
+            TextMetrics {
+                id: variantMetrics
+                font: variantLabel.font
+                text: "JUSTIFIED"
+            }
+
+            CutShape {
+                anchors.fill: parent
+                fillColor: CP.alpha(Theme.magenta, variantMa.containsMouse ? 0.16 : 0)
+                strokeColor: CP.alpha(Theme.magenta, variantMa.containsMouse ? 0.8 : 0.35)
+                strokeWidth: 1
+                inset: 0.5
+                cutTopRight: 4
+                cutBottomLeft: 4
+                Behavior on fillColor { ColorAnimation { duration: 120 } }
+                Behavior on strokeColor { ColorAnimation { duration: 120 } }
+            }
+
+            Text {
+                id: variantLabel
+                anchors.centerIn: parent
+                text: (variantChip.hex ? WallpaperState.hexCurve : WallpaperState.wallVariant).toUpperCase()
+                font.family: Theme.font
+                font.pixelSize: 10
+                font.letterSpacing: 2
+                color: CP.alpha(Theme.magenta, 0.85)
+                transform: Translate { id: variantShift }
+            }
+
+            GlitchAnim {
+                id: variantGlitch
+                labelTarget: variantLabel
+                shiftTarget: variantShift
+                baseColor: CP.alpha(Theme.magenta, 0.85)
+                c1: Theme.cyan
+            }
+            Connections {
+                target: WallpaperState
+                function onWallVariantChanged() { variantGlitch.restart() }
+                function onHexCurveChanged() { variantGlitch.restart() }
+            }
+
+            MouseArea {
+                id: variantMa
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => {
+                    var step = mouse.button === Qt.RightButton ? -1 : 1
+                    if (variantChip.hex) WallpaperState.cycleHexCurve(step)
+                    else WallpaperState.cycleWallVariant(step)
+                }
+            }
+        }
+
+        // ── Geometric's card shape; click = next, right = previous ──
+        Item {
+            id: shapeChip
+            readonly property bool shown: WallpaperState.layoutMode === "geometric"
+            Layout.preferredWidth: shown ? shapeMetrics.width + 22 : 0
+            Layout.preferredHeight: 28
+            Layout.leftMargin: shown ? 0 : -6
+            opacity: shown ? 1 : 0
+            clip: true
+
+            Behavior on Layout.preferredWidth { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on Layout.leftMargin     { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on opacity               { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+
+            TextMetrics {
+                id: shapeMetrics
+                font: shapeLabel.font
+                text: "TRIANGLE"
+            }
+
+            CutShape {
+                anchors.fill: parent
+                fillColor: CP.alpha(Theme.magenta, shapeMa.containsMouse ? 0.16 : 0)
+                strokeColor: CP.alpha(Theme.magenta, shapeMa.containsMouse ? 0.8 : 0.35)
+                strokeWidth: 1
+                inset: 0.5
+                cutTopRight: 4
+                cutBottomLeft: 4
+                Behavior on fillColor { ColorAnimation { duration: 120 } }
+                Behavior on strokeColor { ColorAnimation { duration: 120 } }
+            }
+
+            Text {
+                id: shapeLabel
+                anchors.centerIn: parent
+                text: WallpaperState.hexShape.toUpperCase()
+                font.family: Theme.font
+                font.pixelSize: 10
+                font.letterSpacing: 2
+                color: CP.alpha(Theme.magenta, 0.85)
+                transform: Translate { id: shapeShift }
+            }
+
+            GlitchAnim {
+                id: shapeGlitch
+                labelTarget: shapeLabel
+                shiftTarget: shapeShift
+                baseColor: CP.alpha(Theme.magenta, 0.85)
+                c1: Theme.cyan
+            }
+            Connections {
+                target: WallpaperState
+                function onHexShapeChanged() { shapeGlitch.restart() }
+            }
+
+            MouseArea {
+                id: shapeMa
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: mouse => WallpaperState.cycleHexShape(mouse.button === Qt.RightButton ? -1 : 1)
+            }
+        }
+
+        Rectangle {
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 28
+            Layout.alignment: Qt.AlignVCenter
+            color: CP.alpha(Theme.cyan, 0.25)
+        }
 
         // ── Favorites filter ──────────────────────────────────────────
         Item {
@@ -93,6 +305,48 @@ Item {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.favoritesOnly = !root.favoritesOnly
+            }
+        }
+
+        // ── Hidden wallpapers (hidden from a card's back) ──────────
+        Item {
+            Layout.preferredWidth: hidFilterVisible ? hidLabel.implicitWidth + 20 : 0
+            Layout.preferredHeight: 28
+            Layout.rightMargin: hidFilterVisible ? 0 : -6
+            opacity: hidFilterVisible ? 1 : 0
+            clip: true
+
+            property bool hidFilterVisible: root.hiddenCount > 0 || root.hiddenShown
+
+            readonly property bool active: root.hiddenShown
+
+            Behavior on Layout.preferredWidth   { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on Layout.rightMargin      { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+            Behavior on opacity                 { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+
+            CutShape {
+                anchors.fill: parent
+                fillColor: parent.active ? CP.alpha(Theme.amber, 0.2) : "transparent"
+                strokeColor: parent.active ? Theme.amber : CP.alpha(Theme.amber, 0.3)
+                strokeWidth: 1
+                inset: 0.5
+                cutTopLeft: 4
+                cutBottomRight: 4
+            }
+
+            Text {
+                id: hidLabel
+                anchors.centerIn: parent
+                text: "\uf070 " + root.hiddenCount
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: 11
+                color: parent.active ? Theme.amber : Colours.textMuted
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.hiddenShown = !root.hiddenShown
             }
         }
 

@@ -233,6 +233,22 @@ extract_color() {
     echo "#888888"
 }
 
+# Thumbnail size, cached next to the colour: the Wall's Masonry and
+# Justified arrangements need each wallpaper's shape before it loads
+thumb_size() {
+    local key="$1" thumb="$2" existing size
+    existing=$(find "$COLOR_DIR" -maxdepth 1 -name "${key}_AR_*" -print -quit 2>/dev/null)
+    if [ -n "$existing" ]; then
+        echo "${existing##*_AR_}"; return
+    fi
+    size=$(magick identify -format "%wx%h" "${thumb}[0]" 2>/dev/null)
+    if [ -n "$size" ]; then
+        touch "$COLOR_DIR/${key}_AR_${size}"
+        echo "$size"; return
+    fi
+    echo "0x0"
+}
+
 # ── Commands ───────────────────────────────────────────────────────
 
 _generate_impl() {
@@ -245,7 +261,7 @@ _generate_impl() {
             [ -f "$WALLPAPER_DIR/${key}.${ext}" ] && { found=true; break; }
         done
         [ -d "$WPE_DIR/$key" ] && found=true
-        $found || rm -f "$thumb_file" "$COLOR_DIR/${key}_HEX_"*
+        $found || rm -f "$thumb_file" "$COLOR_DIR/${key}_HEX_"* "$COLOR_DIR/${key}_AR_"*
     done
 
     # Static wallpapers
@@ -257,13 +273,14 @@ _generate_impl() {
         local thumb; thumb=$(generate_thumb "$entry" "$key")
         [ -z "$thumb" ] && continue
         local color; color=$(extract_color "$key" "$thumb")
+        local size; size=$(thumb_size "$key" "$thumb")
         local raw_title; raw_title=$(get_title "$key")
         local title; title=$(json_escape "$raw_title")
         local etype; etype=$(get_type_static "$entry")
         local videoFile=""
         [ "$etype" = "gif" ] && videoFile="$entry"
-        printf '{"path":"%s","thumb":"%s","title":"%s","source":"awww","type":"%s","color":"%s","videoFile":"%s"}\n' \
-            "$entry" "$thumb" "$title" "$etype" "$color" "$videoFile"
+        printf '{"path":"%s","thumb":"%s","title":"%s","source":"awww","type":"%s","color":"%s","videoFile":"%s","w":%s,"h":%s}\n' \
+            "$entry" "$thumb" "$title" "$etype" "$color" "$videoFile" "${size%x*}" "${size#*x}"
     done
 
     # WPE wallpapers
@@ -278,6 +295,7 @@ _generate_impl() {
         local thumb; thumb=$(generate_thumb "$entry" "$key")
         [ -z "$thumb" ] && continue
         local color; color=$(extract_color "$key" "$thumb")
+        local size; size=$(thumb_size "$key" "$thumb")
         local raw_title
         raw_title=$(jq -r '.title // ""' "$entry/project.json" 2>/dev/null)
         [ -z "$raw_title" ] && raw_title="$key"
@@ -289,8 +307,8 @@ _generate_impl() {
             videoFile=$(jq -r '.file // ""' "$entry/project.json" 2>/dev/null)
             [ -n "$videoFile" ] && videoFile="$entry/$videoFile"
         fi
-        printf '{"path":"%s","thumb":"%s","title":"%s","source":"wpe","type":"%s","color":"%s","videoFile":"%s"}\n' \
-            "$entry" "$thumb" "$title" "$etype" "$color" "$videoFile"
+        printf '{"path":"%s","thumb":"%s","title":"%s","source":"wpe","type":"%s","color":"%s","videoFile":"%s","w":%s,"h":%s}\n' \
+            "$entry" "$thumb" "$title" "$etype" "$color" "$videoFile" "${size%x*}" "${size#*x}"
     done
 }
 

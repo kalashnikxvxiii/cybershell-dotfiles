@@ -7,7 +7,12 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// Engine flags and project.json user properties for one WPE wallpaper.
+// Two tabs: WPE CONFIG, the engine flags and project.json user properties
+// for one WPE wallpaper, and STAGE, the Wall's or Geometric's stage
+// (WallStage). Only there while one of them applies: a WPE card in focus,
+// the Wall, Geometric or Collection layout.
+//
+// WPE CONFIG:
 // The engine has no live control channel: values reach it only as launch
 // arguments, so they are saved as an argv file that every launcher
 // (picker preview, themer set/restore/playlist) appends, and APPLY respawns.
@@ -19,6 +24,10 @@ Item {
     property real maxHeight: 270
     property bool live: false               // picker shown on this screen
     property bool open: false
+    property string stageKind: ""           // "wall" | "hex" | "col" when that layout is on
+    readonly property bool stageAvailable: stageKind !== ""
+    property string tab: "wpe"              // the one picked; falls back to the other
+    readonly property bool _stage: stageAvailable && (tab === "stage" || wpePath === "")
 
     signal applyRequested(string path)
     signal focusReturn()
@@ -169,10 +178,10 @@ Item {
         onExited: code => { if (code === 0) root.applyRequested(root.wpePath) }
     }
 
-    Pulse { id: dirtyPulse; running: root.live && root.open && root.dirty; from: 1.0; to: 0.55; halfMs: 600; sine: true }
+    Pulse { id: dirtyPulse; running: root.live && root.open && root.dirty && !root._stage; from: 1.0; to: 0.55; halfMs: 600; sine: true }
 
     // Grows from the gear's corner; the picker anchors it bottom-right
-    visible: open || wpePath !== ""
+    visible: wpePath !== "" || stageAvailable
     width: open ? maxWidth : 40
     height: open ? maxHeight : 40
     clip: true
@@ -218,19 +227,47 @@ Item {
                 width: 5; height: 14
                 color: Colours.accentPrimary
             }
-            Text {
+            // Tabs: the one shown is bright, one that does not apply is hidden
+            Row {
                 anchors.left: parent.left
                 anchors.leftMargin: 30
                 anchors.verticalCenter: parent.verticalCenter
-                text: "WPE CONFIG"
-                font.family: Theme.font; font.pixelSize: 13; font.bold: true; font.letterSpacing: 3
-                color: Colours.accentPrimary
+                spacing: 18
+                Repeater {
+                    model: [
+                        { id: "wpe",   label: "WPE CONFIG", on: root.wpePath !== "" },
+                        { id: "stage", label: "STAGE",      on: root.stageAvailable }
+                    ]
+                    Text {
+                        id: tabLbl
+                        required property var modelData
+                        readonly property bool current: root._stage === (modelData.id === "stage")
+                        visible: modelData.on
+                        text: modelData.label
+                        font.family: Theme.font; font.pixelSize: 13; font.bold: true; font.letterSpacing: 3
+                        color: current ? Colours.accentPrimary
+                             : tabMa.containsMouse ? CP.alpha(Theme.yellow, 0.75) : CP.alpha(Theme.yellow, 0.35)
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        MouseArea {
+                            id: tabMa
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.tab = tabLbl.modelData.id
+                        }
+                    }
+                }
             }
             Text {
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.wpeId ? "ID:" + root.wpeId : "· NO ENGINE WALLPAPER"
+                text: root._stage ? (root.stageKind === "col" ? "COLLECTION · STACK"
+                    : root.stageKind === "hex"
+                    ? "GEOMETRIC · " + WallpaperState.hexCurve.toUpperCase() + " · " + WallpaperState.hexShape.toUpperCase()
+                    : "WALL · " + WallpaperState.wallVariant.toUpperCase())
+                    : root.wpeId ? "ID:" + root.wpeId : "· NO ENGINE WALLPAPER"
                 font.family: Theme.font; font.pixelSize: 9; font.letterSpacing: 1.5
                 color: Colours.textMuted
             }
@@ -256,7 +293,7 @@ Item {
             clip: true
             spacing: 4
             boundsBehavior: Flickable.StopAtBounds
-            visible: root.wpePath !== ""
+            visible: root.wpePath !== "" && !root._stage
             model: root._rows
 
             delegate: Item {
@@ -420,6 +457,16 @@ Item {
             }
         }
 
+        WallStage {
+            kind: root.stageKind || "wall"
+            anchors.top: headerSep.bottom
+            anchors.bottom: footer.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            visible: root._stage
+            onFocusReturn: root.focusReturn()
+        }
+
         // ── Footer: actions on the left, the gear keeps the corner ──
         Item {
             id: footer
@@ -434,7 +481,7 @@ Item {
                 anchors.leftMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 10
-                visible: root.wpePath !== ""
+                visible: root.wpePath !== "" && !root._stage
 
                 Repeater {
                     model: [
@@ -478,10 +525,10 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.dirty ? "· UNSAVED" : "· SAVED"
+                text: root._stage ? "· LIVE · SAVED ON CHANGE" : root.dirty ? "· UNSAVED" : "· SAVED"
                 font.family: Theme.font; font.pixelSize: 9; font.letterSpacing: 2
-                color: root.dirty ? CP.alpha(Theme.yellow, 0.65) : Colours.textMuted
-                visible: root.wpePath !== ""
+                color: root.dirty && !root._stage ? CP.alpha(Theme.yellow, 0.65) : Colours.textMuted
+                visible: root.wpePath !== "" || root._stage
             }
         }
     }

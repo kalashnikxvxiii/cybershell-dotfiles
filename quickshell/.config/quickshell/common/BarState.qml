@@ -22,6 +22,13 @@ Singleton {
         return root.hiddenScreens.indexOf(screenName) === -1
     }
 
+    // Drawn on screen: the user's choice minus what is held hidden. The
+    // reserved strip (Exclusions) keeps following isVisibleOn, so a held
+    // bar does not make windows move.
+    function isShownOn(screenName) {
+        return root.isVisibleOn(screenName) && root.heldScreens.indexOf(screenName) === -1
+    }
+
     // -- Actions ------------------
     function toggleFocused() { _focusedQuery.running = true }
 
@@ -76,5 +83,17 @@ Singleton {
         path: "/tmp/qs-bar-toggle-all"
         watchChanges: true
         onFileChanged: { reload(); root.toggleAll() }
+    }
+
+    // Held hidden by another process for now (the wallpaper picker's Card
+    // hand): one screen name or empty. The writer empties it at its startup.
+    property var heldScreens: []
+    FileView {
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/qs-bar-hold"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.heldScreens = text().trim().split(" ").filter(s => s !== "")
+        onLoadFailed: root.heldScreens = []
     }
 }

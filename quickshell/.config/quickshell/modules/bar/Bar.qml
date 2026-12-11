@@ -36,7 +36,7 @@ Item {
     }
 
     // ── Slide up/down transition coordinated with Exclusions ──────────────────────
-    readonly property bool _isVisible: BarState.isVisibleOn(bar.screen.name)
+    readonly property bool _isVisible: BarState.isShownOn(bar.screen.name)
 
     transform: Translate {
         id: barSlide

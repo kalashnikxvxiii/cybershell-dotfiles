@@ -1,6 +1,9 @@
 import "../../common/Colors.js" as CP
+import "HandMath.js" as HM
+import "StackMath.js" as SM
 import "../../common"
 import QtQuick.Effects
+import QtQuick.Shapes
 import QtQuick
 import QtMultimedia
 import Quickshell.Io
@@ -31,6 +34,30 @@ Item {
     property bool   isVisible:          true
     property bool   viewSearchFocused:  false
     property real   videoVolume:        0.5
+    // Held by the Card hand's reveal, which plays the wallpaper in its slats
+    property bool   mediaHeld:          false
+    property string fileSize:           ""
+    property bool   inPlaylist:         false
+    property bool   isHidden:           false
+    property var    tags:               []
+    property var    autoTags:           []
+
+    // ── Card back (CardBack.qml) ─────────────────────────────────
+    // flipped is the face the picker wants. Off the hand the card turns
+    // about its upright axis; in the hand the picker turns it as strips
+    // (HandRibbons) and only switches the face here once they land.
+    property bool flipped: false
+    property real flip: flipped ? 1 : 0
+    Behavior on flip {
+        enabled: !root.handEnabled
+        NumberAnimation { duration: 560; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.2, 1.12, 0.3, 1.0, 1, 1] }
+    }
+    readonly property bool backShown: flip > 0.5
+    // Seen from behind off the hand: the back is drawn mirrored to read right
+    readonly property bool _backMirrored: backShown && !handEnabled
+    signal backAction(string name)
+    // Also off while the back faces the viewer: nobody sees it play
+    readonly property bool _mediaLive: videoPlaying && !mediaHeld && !backShown
     property int    viewCurrentIndex:   0
 
     // When the search preview overlay is shown over this (current) card, blank
@@ -90,18 +117,307 @@ Item {
     // ── Dimensions set imperatively by carousel ─────────────────
     property real cardWidth:        0
     property real cardHeight:       0
+    // Set by the picker layouts (WallpaperState.layoutMode); neutral for slices
+    property real cardOpacity:      1
+    property bool parallaxEnabled:  false
+    property real parallax:         0       // -1..1: image pan inside the card
+    // The current card shows the whole image over a blurred copy, except in
+    // layouts whose tall cards would shrink it to a strip: there it stays cropped
+    readonly property bool _fitCurrent: isCurrent && !parallaxEnabled
+    Behavior on cardOpacity { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+    // Driven by navigation and by the pointer: short enough to follow the mouse
+    Behavior on parallax { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+    // ── Card hand (HandMath.js) ──────────────────────────────────
+    // Pose, camera and rig are set by the picker; the card turns them into
+    // its own perspective matrix. Pose changes animate with poseMs/poseCurve,
+    // which the picker sets per move (select, deal out, deal in).
+    property bool handEnabled:  false
+    property real hx: 0
+    property real hy: 0
+    property real hz: 0
+    property real hrx: 0
+    property real hry: 0
+    property real hrz: 0
+    property real hrf: 0
+    property real hs: 1
+    property int  poseMs: HM.SELECT_MS
+    property var  poseCurve: HM.EASE_SELECT
+    property real handK: 1
+    property real camX: 0
+    property real camY: 0
+    property real camD: 1700
+    property real camShiftY: 0
+    property real rigX: 0
+    property real rigY: 0
+    property bool handHoverable: false     // off while dealing
+    property real _handN: 0                // slot offset from the middle of the hand
+    property real parallaxY: 0
+    property real parallaxZoom: 1.6
+
+    Behavior on hx  { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+    Behavior on hy  { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+    Behavior on hz  { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+    Behavior on hrx { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+    Behavior on hry { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+    Behavior on hrz { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+    Behavior on hrf { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+    Behavior on hs  { enabled: root.animEnabled; NumberAnimation { duration: root.poseMs; easing.type: Easing.BezierSpline; easing.bezierCurve: root.poseCurve } }
+
+    // Card hand deals fade a card on their own clock: an animation writes
+    // cardOpacity past its Behavior, which would lag behind
+    SequentialAnimation {
+        id: handFadeAnim
+        property real to: 1
+        property int pause: 0
+        property int ms: 0
+        PauseAnimation { duration: handFadeAnim.pause }
+        NumberAnimation { target: root; property: "cardOpacity"; to: handFadeAnim.to; duration: handFadeAnim.ms; easing.type: Easing.InOutQuad }
+    }
+    function handFade(to, pause, ms) {
+        handFadeAnim.stop()
+        handFadeAnim.to = to
+        handFadeAnim.pause = pause
+        handFadeAnim.ms = ms
+        handFadeAnim.start()
+    }
+    function handFadeStop() { handFadeAnim.stop() }
+
+    // Hover lift of the cards still in the fan (skwd: -24 px, +6 %)
+    property real _lift: handEnabled && handHoverable && !isCurrent && handHover.hovered ? 1 : 0
+    Behavior on _lift { NumberAnimation { duration: HM.LIFT_MS; easing.type: Easing.OutCubic } }
+
+    readonly property matrix4x4 _handMatrix: {
+        if (!handEnabled) return Qt.matrix4x4()
+        var p = HM.pose(hx, hy - 24 * handK * _lift, hz, hry, hrx, hrz, hrf, hs * (1 + 0.06 * _lift))
+        var m = HM.matrix(p, width, height, camX, camY, camD, camShiftY, rigX, rigY)
+        return Qt.matrix4x4(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
+                            m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
+    }
+    // The turn about the card's upright axis, in perspective, lifted a
+    // little mid-way; z is flattened like the hand's matrix
+    readonly property matrix4x4 _flipMatrix: {
+        if (flip === 0) return Qt.matrix4x4()
+        var a = flip * Math.PI, c = Math.cos(a), s = Math.sin(a)
+        var k = 1 + 0.06 * Math.sin(a), d = 1800
+        var cx = width / 2, cy = height / 2
+        // T(cx,cy) * P(d) * S(k) * Ry(a) * T(-cx,-cy), z row zeroed
+        var w0 = s * k / d          // w picks up -z/d; z = -s*k*(x - cx)
+        return Qt.matrix4x4(c * k + cx * w0, 0, 0, -cx * c * k - cx * cx * w0 + cx,
+                            cy * w0, k, 0, -cy * k - cy * cx * w0 + cy,
+                            0, 0, 0, 0,
+                            w0, 0, 0, 1 - cx * w0)
+    }
+    // Geometric: the local linear map of its curve at the card ([a b; c d]
+    // about the card's centre), so neighbours' edges keep meeting
+    property real wa: 1
+    property real wb: 0
+    property real wc: 0
+    property real wd: 1
+    Behavior on wa { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+    Behavior on wb { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+    Behavior on wc { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+    Behavior on wd { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+    readonly property matrix4x4 _warpMatrix: {
+        var cx = width / 2, cy = height / 2
+        return Qt.matrix4x4(wa, wb, 0, cx - wa * cx - wb * cy,
+                            wc, wd, 0, cy - wc * cx - wd * cy,
+                            0, 0, 1, 0,
+                            0, 0, 0, 1)
+    }
+    // Collection (StackMath.js). In the crate the card has a pose (cDist,
+    // cLift, cRoll, cFall) in the crate's 3D, animated, so that it moves,
+    // rises and falls along real arcs; out of it (lifted) it is drawn onto
+    // the quad q (tl, tr, br, bl, in the parent's coordinates). stackZ,
+    // when set, is its place in the stack's drawing order; shade darkens
+    // the cards further back and shadeLow is the shadow of the one in front.
+    property bool quadOn: false
+    property bool poseOn: false
+    property var crate: null      // { key, pitch, f, s, lean, gap, t, F: fit }
+    property real stackZ: -1
+    property real shade: 0
+    property real shadeLow: 0
+    property real qx0: 0
+    property real qy0: 0
+    property real qx1: 0
+    property real qy1: 0
+    property real qx2: 0
+    property real qy2: 0
+    property real qx3: 0
+    property real qy3: 0
+    property real cDist: 0
+    property real cLift: 0
+    property real cRoll: 0
+    property real cFall: 0
+    Behavior on qx0 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on qy0 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on qx1 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on qy1 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on qx2 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on qy2 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on qx3 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on qy3 { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on cDist { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on cLift { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on cRoll { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on cFall { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: root.quadMs; easing.type: Easing.OutCubic } }
+    Behavior on shade { enabled: root.animEnabled; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+    Behavior on shadeLow { enabled: root.animEnabled; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+    // The pirouette on the way out of the stack: a full turn about the
+    // upright axis while the quad travels (quadMs: its pace)
+    property real spin: 0
+    property int quadMs: 360
+    readonly property bool _spinAway: spin > 0.25 && spin < 0.75
+    NumberAnimation {
+        id: spinAnim
+        target: root; property: "spin"
+        from: 0; to: 1; duration: 820
+        easing.type: Easing.InOutCubic
+        onFinished: { root.spin = 0; root.quadMs = 360 }
+    }
+    function pirouette() {
+        quadMs = 820
+        spinAnim.restart()
+    }
+    function stopPirouette() {
+        spinAnim.stop()
+        spin = 0
+        quadMs = 360
+    }
+    readonly property matrix4x4 _spinMatrix: {
+        if (spin === 0) return Qt.matrix4x4()
+        var a = spin * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a)
+        var k = 1 + 0.1 * Math.sin(spin * Math.PI), d = 1800
+        var cx = width / 2, cy = height / 2
+        var w0 = s * k / d          // as _flipMatrix
+        return Qt.matrix4x4(c * k + cx * w0, 0, 0, -cx * c * k - cx * cx * w0 + cx,
+                            cy * w0, k, 0, -cy * k - cy * cx * w0 + cy,
+                            0, 0, 0, 0,
+                            w0, 0, 0, 1 - cx * w0)
+    }
+    // The crate pose on screen. cFall < 0 tips the card back onto its
+    // back about its bottom edge; > 0 forward, until it is nearly edge on
+    // (further it would show its back and swing at the eye)
+    readonly property var _pose: {
+        if (!quadOn || !poseOn || !crate) return null
+        var C = crate, f = cFall, cam = SM.camera(C.pitch, C.f)
+        var tip = f > 0 ? f * (Math.min(C.lean, SM.edgeOnLean(cam, C.s, C.lean, cDist, C.gap, cLift) + 6) - C.lean)
+                        : -f * (88 - C.lean)
+        var sl = SM.slot(cam, C.s, C.lean, cDist, C.gap, C.t, cLift, cRoll, tip)
+        var e = SM.place(C.F, sl.edge)
+        // Far back the top edge is seen almost side on: keep it readable
+        e[2][1] = Math.min(e[2][1], e[1][1] - 3)
+        e[3][1] = Math.min(e[3][1], e[0][1] - 3)
+        return { quad: SM.place(C.F, sl.quad), edge: e }
+    }
+    readonly property var _finalQuad: _pose ? _pose.quad : [[qx0, qy0], [qx1, qy1], [qx2, qy2], [qx3, qy3]]
+    // A card falls first and fades at the end of it; a rising one shows
+    // at once (badges included: every layer of the card takes this)
+    readonly property real _poseAlpha: poseOn ? 1 - Math.pow(Math.abs(cFall), 4) : 1
+    function _setRect(q, animate) {
+        var was = animEnabled
+        if (!animate) animEnabled = false
+        qx0 = q[0][0]; qy0 = q[0][1]; qx1 = q[1][0]; qy1 = q[1][1]
+        qx2 = q[2][0]; qy2 = q[2][1]; qx3 = q[3][0]; qy3 = q[3][1]
+        animEnabled = was
+    }
+    function _setPoseParams(d, lift, roll, fall, animate) {
+        var was = animEnabled
+        if (!animate) animEnabled = false
+        cDist = d; cLift = lift; cRoll = roll; cFall = fall
+        animEnabled = was
+    }
+    // Out of the crate onto quad q
+    function setQuad(q, animate) {
+        _poseTimer.stop()
+        if (poseOn && quadOn) _setRect(_finalQuad, false)
+        poseOn = false
+        _setRect(q, animate && quadOn)
+        quadOn = true
+    }
+    // Into crate C at slot d. A card that just turned up rises from where
+    // it would have lain; one coming from elsewhere (lifted, the other
+    // crate) glides over as a quad, then takes the pose.
+    function setPose(C, d, lift, roll, fall, animate) {
+        if (!animate || !quadOn) {
+            crate = C
+            _setPoseParams(d, lift, roll, d >= 0 ? 1 : -1, false)
+            poseOn = true
+            quadOn = true
+            if (fall !== cFall) cFall = fall
+            return
+        }
+        if (poseOn && crate && crate.key === C.key) {
+            _poseTimer.stop()
+            _setPoseParams(d, lift, roll, fall, true)
+            return
+        }
+        if (poseOn) _setRect(_finalQuad, false)
+        poseOn = false
+        crate = C
+        _setPoseParams(d, lift, roll, fall, false)
+        poseOn = true
+        var target = _pose.quad
+        poseOn = false
+        _setRect(target, true)
+        _poseTimer.interval = quadMs + 20
+        _poseTimer.restart()
+    }
+    Timer {
+        id: _poseTimer
+        onTriggered: root.poseOn = true
+    }
+    // In the card's own coordinates: the quads less its position
+    readonly property var _quad3: quadOn ? SM.rectToQuad3((width - cardWidth) / 2, (height - cardHeight) / 2,
+            Math.max(1, cardWidth), Math.max(1, cardHeight),
+            _finalQuad.map(v => [v[0] - x, v[1] - y])) : null
+    readonly property matrix4x4 _quadMatrix: {
+        if (!_quad3) return Qt.matrix4x4()
+        var m = SM.to4(_quad3)
+        return Qt.matrix4x4(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
+                            m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
+    }
+    // The top edge's thickness in the card's own plane (the face's map
+    // undone on the back edge), so that it follows the cut corner: along
+    // the top past the cut and down its diagonal. [front: diagonal foot,
+    // cut, top right; back: top right, cut, diagonal foot]
+    readonly property var _edgePoly: {
+        if (!_quad3 || !_pose || Math.abs(cFall) > 0.5) return []
+        var E = _pose.edge
+        var m = SM.inv3(_quad3)
+        function back(X, Y) {
+            var w = m[6] * X + m[7] * Y + m[8]
+            return [(m[0] * X + m[1] * Y + m[2]) / w, (m[3] * X + m[4] * Y + m[5]) / w]
+        }
+        var x0 = (width - cardWidth) / 2, y0 = (height - cardHeight) / 2
+        var w = cardWidth, c = Math.min(32, cardWidth / 3, cardHeight / 3)
+        var btl = back(E[3][0] - x, E[3][1] - y), btr = back(E[2][0] - x, E[2][1] - y)
+        var f = c / Math.max(1, w)
+        var dx = btl[0] - x0, dy = btl[1] - y0
+        return [[x0, y0 + c], [x0 + c, y0], [x0 + w, y0], btr,
+                [btl[0] + (btr[0] - btl[0]) * f, btl[1] + (btr[1] - btl[1]) * f],
+                [x0 + dx, y0 + c + dy]]
+    }
+    readonly property matrix4x4 _skewMatrix: Qt.matrix4x4(
+        1, skewFactor, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1)
+
     property bool carouselFastMode: false
     property bool anmimEnabled:     false
     property bool isPreload:        false
 
     Behavior on x          { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+    Behavior on y          { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
     Behavior on cardWidth  { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
     Behavior on cardHeight { enabled: root.animEnabled && !root.carouselFastMode; NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
 
     opacity: isVisible ? 1.0 : 0
     Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
 
-    z: isCurrent ? 100 : (50 - distFromCurrent)
+    // In the hand the nearest card (largest z after the pose) draws on top
+    z: handEnabled ? 1000 + hz + (isCurrent ? 0.5 : 0) : stackZ >= 0 ? stackZ : (isCurrent ? 100 : (50 - distFromCurrent))
     clip: false
     visible: isVisible && cardWidth > 0 && distFromCurrent <= Math.floor(viewTotalVisible / 2) + 1
     property int viewTotalVisible: 0
@@ -194,16 +510,83 @@ Item {
     }
 
     // ── Skew transform ──────────────────────────────────────────
-    readonly property real skewAngle: -10
+    property bool flat: false               // the Wall's cards stand square
+    // Geometric: the card's outline instead of the cut box ("" = the box)
+    property string polyShape: ""
+    readonly property var _poly: ({
+        "hexagon":       [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]],
+        "triangle-up":   [[0.5, 0], [1, 1], [0, 1]],
+        "triangle-down": [[0, 0], [1, 0], [0.5, 1]],
+        "diamond":       [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]],
+        "rhombus":       [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]]
+    })[polyShape] || []
+
+    // The outline's horizontal extent at height v (0..1): [left, right]
+    function _span(v) {
+        var P = _poly, lo = 2, hi = -1
+        for (var k = 0; k < P.length; k++) {
+            var a = P[k], b = P[(k + 1) % P.length]
+            if (a[1] === b[1] || (a[1] - v) * (b[1] - v) > 0) continue
+            var u = a[0] + (v - a[1]) / (b[1] - a[1]) * (b[0] - a[0])
+            lo = Math.min(lo, u)
+            hi = Math.max(hi, u)
+        }
+        return [lo, hi]
+    }
+    // The first row w x h px wide that fits inside the outline, from the
+    // top or the bottom: [top v, left u, right u]. The badges and the
+    // title sit there.
+    function _fitRow(w, h, fromBottom, start) {
+        var W = Math.max(1, cardWrapper.width), H = Math.max(1, cardWrapper.height)
+        var dv = h / H
+        for (var t = (start || 0) + 0.01; t < 0.99 - dv; t += 0.02) {
+            var v = fromBottom ? 1 - t - dv : t
+            var a = _span(v), b = _span(v + dv)
+            var lo = Math.max(a[0], b[0]), hi = Math.min(a[1], b[1])
+            if ((hi - lo) * W >= w) return [v, lo, hi]
+        }
+        return [0.5 - dv / 2, 0.5 - w / W / 2, 0.5 + w / W / 2]
+    }
+    readonly property var _badgeRow: _poly.length && (favBadge._favVisible || playlistBadge.visible)
+        ? _fitRow(favBadge.width + (playlistBadge.visible ? playlistBadge.width : 0) + 6, favBadge.height, false)
+        : [0, 0, 1]
+    readonly property Item hitShape: cardStroke   // a pointer test that follows the outline
+    // The box inside the outline where the back's content goes (l, t, r, b)
+    readonly property var _backRect: ({
+        "hexagon":       [0.175, 0.15, 0.825, 0.85],
+        "triangle-up":   [0.26, 0.48, 0.74, 0.97],
+        "triangle-down": [0.26, 0.03, 0.74, 0.52],
+        "diamond":       [0.25, 0.25, 0.75, 0.75],
+        "rhombus":       [0.25, 0.25, 0.75, 0.75]
+    })[polyShape] || [0, 0, 1, 1]
+    readonly property real skewAngle: flat ? 0 : -10
     readonly property real skewFactor: Math.tan(skewAngle * Math.PI / 180)
 
     transform: Matrix4x4 {
-        matrix: Qt.matrix4x4(
-            1, root.skewFactor, 0, 0,
-            0, 1, 0, 0,
-            0, 0, 1, 0,
-            0, 0, 0, 1
-        )
+        matrix: root.handEnabled ? root._handMatrix
+              : root.quadOn ? root._quadMatrix.times(root._spinMatrix).times(root._flipMatrix)
+              : root._skewMatrix.times(root._warpMatrix).times(root._flipMatrix)
+    }
+
+    // Collection: the top edge's thickness, a slab above the face
+    Shape {
+        anchors.fill: parent
+        visible: root._edgePoly.length > 0 && root.cardWidth > 0
+        opacity: root.cardOpacity * root._poseAlpha
+        // The default renderer: the curve renderer draws nothing under the card's perspective map
+        ShapePath {
+            strokeWidth: -1
+            fillColor: Qt.tint(Qt.darker(Theme.void2, 1.1),
+                               CP.alpha(root.isCurrent ? Theme.cyan : Theme.yellow, root.isCurrent ? 0.45 : 0.16))
+            PathPolyline { path: root._edgePoly.length ? root._edgePoly.concat([root._edgePoly[0]]).map(p => Qt.point(p[0], p[1])) : [] }
+        }
+        // The back edge catches the light
+        ShapePath {
+            fillColor: "transparent"
+            strokeWidth: 1.5
+            strokeColor: CP.alpha(Theme.cyan, root.isCurrent ? 0.9 : 0.35)
+            PathPolyline { path: root._edgePoly.slice(3).map(p => Qt.point(p[0], p[1])) }
+        }
     }
 
     // ── Centered wrapper ────────────────────────────────────────
@@ -214,6 +597,12 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
         transform: Translate { id: revealShift }
+        opacity: root.cardOpacity * root._poseAlpha
+
+        HoverHandler {
+            id: handHover
+            enabled: root.handEnabled
+        }
 
         // Layer must stay always enabled — dynamically toggling layer.enabled
         // creates a race with the maskSource (cardMask) FBO that breaks the
@@ -229,6 +618,7 @@ Item {
         Item {
             id: content
             anchors.fill: parent
+            visible: !root.backShown && !root._spinAway
 
             layer.enabled: root.isCurrent && !root._glitching
             layer.effect: MultiEffect {
@@ -247,7 +637,13 @@ Item {
 
             // Background always filled, blur only if isCurrent
             Image {
-                anchors.fill: parent
+                // Parallax (Depth): skwd crops 1/1.4 of the image and slides the
+                // window with the card's position on the row
+                readonly property real _zoom: root.parallaxEnabled ? root.parallaxZoom : 1
+                width: parent.width * _zoom
+                height: parent.height * _zoom
+                x: -(width - parent.width) * (0.5 + 0.5 * root.parallax)
+                y: -(height - parent.height) * (0.5 + 0.5 * root.parallaxY)
                 source: root._shouldLoadImage
                         ? (root.searchPreviewThumb
                             ? "file://" + root.searchPreviewThumb
@@ -255,10 +651,10 @@ Item {
                         : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                opacity: (root.videoPlaying || root._hideForSearchOverlay) ? 0 : 1
+                opacity: (root._mediaLive || root._hideForSearchOverlay) ? 0 : 1
                 Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
 
-                layer.enabled: root.isCurrent
+                layer.enabled: root._fitCurrent
                 layer.effect: MultiEffect {
                     blurEnabled: true
                     blurMax: 64
@@ -273,7 +669,7 @@ Item {
             // (incl. async decode setup) for 440 of 441 cards at bulk-load.
             Loader {
                 anchors.fill: parent
-                active: root.isCurrent
+                active: root._fitCurrent
                 sourceComponent: Image {
                     source: root._shouldLoadImage
                             ? (root.searchPreviewThumb
@@ -282,7 +678,7 @@ Item {
                             : ""
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true
-                    opacity: (root.videoPlaying || root._hideForSearchOverlay) ? 0 : 1
+                    opacity: (root._mediaLive || root._hideForSearchOverlay) ? 0 : 1
                     Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.InOutQuad } }
                 }
             }
@@ -297,10 +693,10 @@ Item {
                 anchors.fill: parent
                 active: root.type === "gif" && root.isCurrent
                 sourceComponent: AnimatedImage {
-                    source: root.videoPlaying && root.type === "gif"
+                    source: root._mediaLive && root.type === "gif"
                             ? "file://" + root.videoFile : ""
                     fillMode: Image.PreserveAspectCrop
-                    playing: root.videoPlaying
+                    playing: root._mediaLive
                     opacity: root.videoPlaying ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 600; easing.type: Easing.InOutQuad } }
                 }
@@ -319,7 +715,7 @@ Item {
 
                     MediaPlayer {
                         id: videoPlayer
-                        source: root.videoPlaying && root.videoFile !== ""
+                        source: root._mediaLive && root.videoFile !== ""
                                 && root.type === "video"
                                 ? "file://" + root.videoFile : ""
                         videoOutput: videoOutput
@@ -350,7 +746,7 @@ Item {
                 // scene-type entry.
                 active: root.type === "scene" && root.isCurrent
                 sourceComponent: WpePreviewItem {
-                    scenePath: root.isCurrent && root.type === "scene" && root.videoPlaying
+                    scenePath: root.isCurrent && root.type === "scene" && root._mediaLive
                             ? root.path : ""
                     fps: 15
                     opacity: ready ? 1 : 0
@@ -408,11 +804,21 @@ Item {
 
                     Text {
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 8
                         anchors.left: parent.left
-                        anchors.leftMargin: 12
                         anchors.right: parent.right
-                        anchors.rightMargin: 12
+                        // Geometric: centred where the outline is wide enough near its
+                        // base (the top for a triangle pointing down, under the badges),
+                        // sizes estimated: the real ones depend on the margins
+                        readonly property bool _top: root.polyShape === "triangle-down"
+                        readonly property var _row: root._poly.length
+                            ? root._fitRow(Math.min(text.length * 10, cardWrapper.width * 0.6) + 8, 18, !_top,
+                                           _top && (favBadge._favVisible || playlistBadge.visible)
+                                               ? root._badgeRow[0] + favBadge.height / Math.max(1, cardWrapper.height) : 0)
+                            : null
+                        anchors.leftMargin: _row ? _row[1] * cardWrapper.width + 4 : 12
+                        anchors.rightMargin: _row ? (1 - _row[2]) * cardWrapper.width + 4 : 12
+                        anchors.bottomMargin: _row ? (1 - _row[0]) * cardWrapper.height - 18 : 8
+                        horizontalAlignment: _row ? Text.AlignHCenter : Text.AlignLeft
                         text: root.resolution !== ""
                             ? root.resolution.replace("x", "\u00d7")
                             : root.title.toUpperCase()
@@ -434,8 +840,22 @@ Item {
                 }
             }
 
-            CutShape {
+            // Collection: further back is darker, the card in front casts its shadow
+            Rectangle {
                 anchors.fill: parent
+                visible: root.shade > 0.002 || root.shadeLow > 0.002
+                gradient: Gradient {
+                    GradientStop { position: 0.0;  color: Qt.rgba(0, 0, 0, root.shade) }
+                    GradientStop { position: 0.55; color: Qt.rgba(0, 0, 0, root.shade + root.shadeLow * 0.35) }
+                    GradientStop { position: 1.0;  color: Qt.rgba(0, 0, 0, Math.min(0.92, root.shade + root.shadeLow)) }
+                }
+            }
+
+            CutShape {
+                id: cardStroke
+                anchors.fill: parent
+                polygon: root._poly
+                containsMode: Shape.FillContains
                 fillColor: "transparent"
                 strokeColor: root._glitching
                             ? root._borderColor
@@ -449,6 +869,62 @@ Item {
             }
         }
 
+        // The pirouette's far side: a plain back in the wallpaper's tint
+        Item {
+            anchors.fill: parent
+            visible: root._spinAway
+            Rectangle {
+                anchors.fill: parent
+                color: "#0a060e"
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: CP.alpha(root.color || Theme.cyan, 0.3)
+            }
+            Text {
+                anchors.centerIn: parent
+                text: "◢"
+                font.family: Theme.font; font.pixelSize: Math.max(12, parent.height * 0.3)
+                color: CP.alpha(Theme.cyan, 0.5)
+            }
+            CutShape {
+                anchors.fill: parent
+                fillColor: "transparent"
+                strokeColor: Colours.neonBorder(0.8)
+                strokeWidth: 2
+                inset: 1
+                cutTopLeft: 32
+                cutBottomRight: 32
+            }
+        }
+
+        // The back, made only while the card is turning or turned
+        Loader {
+            anchors.fill: parent
+            active: root.flipped || root.flip > 0
+            visible: root.backShown
+            sourceComponent: CardBack {
+                polygon: root._poly
+                bodyRect: root._backRect
+                title: root.title
+                type: root.type
+                source: root.source
+                path: root.path
+                tint: root.color
+                resolution: root.resolution
+                fileSize: root.fileSize
+                favorite: root.isFavorite
+                inPlaylist: root.inPlaylist
+                hidden: root.isHidden
+                tags: root.tags
+                autoTags: root.autoTags
+                shown: root.backShown && root.flip > 0.9
+                onAction: name => root.backAction(name)
+                // Mirrored back to read right from behind
+                transform: Scale { origin.x: cardWrapper.width / 2; xScale: root._backMirrored ? -1 : 1 }
+            }
+        }
+
         CutShape {
             id: cardMask
             anchors.fill: parent
@@ -457,8 +933,13 @@ Item {
             layer.enabled: true
             visible: false
             fillColor: "white"
-            cutTopLeft: 32
-            cutBottomRight: 32
+            polygon: root._poly
+            // A back seen from behind has its cuts on the other corners in
+            // its own frame, so on screen they stay top-left / bottom-right
+            cutTopLeft: root._backMirrored ? 0 : 32
+            cutBottomRight: root._backMirrored ? 0 : 32
+            cutTopRight: root._backMirrored ? 32 : 0
+            cutBottomLeft: root._backMirrored ? 32 : 0
         }
 
         // ── Glitch shader (sibling to content) ──────────────────
@@ -495,14 +976,16 @@ Item {
         id: favBadge
         anchors.top: cardWrapper.top
         anchors.right: cardWrapper.right
-        anchors.topMargin: 1
-        anchors.rightMargin: 1
+        // Geometric: where the outline is wide enough under its top
+        anchors.topMargin: 1 + root._badgeRow[0] * cardWrapper.height
+        anchors.rightMargin: 1 + (1 - root._badgeRow[2]) * cardWrapper.width
         width: 24 * _scale
         height: 24 *_scale
         visible: _favVisible
         z: 200
 
-        property real _scale:       cardWrapper.height > 0 ? cardWrapper.height / 450 : 1
+        // The Wall's small cards keep a readable badge
+        property real _scale:       cardWrapper.height > 0 ? Math.max(root.flat ? 0.7 : 0, cardWrapper.height / 450) : 1
         property bool _favVisible:  false
 
         Component.onCompleted: {
@@ -531,6 +1014,7 @@ Item {
         // 441 delegates at bulk-load.
         Loader {
             anchors.fill: parent
+            opacity: root.cardOpacity * root._poseAlpha * (root.backShown ? 0 : 1)
             active: favBadge._favVisible
             sourceComponent: Item {
                 anchors.fill: parent
@@ -603,7 +1087,7 @@ Item {
     Item {
         id: playlistBadge
         anchors.top: cardWrapper.top
-        anchors.topMargin: 1
+        anchors.topMargin: 1 + root._badgeRow[0] * cardWrapper.height
         x: favBadge.x - _offset
         // Approximate text width — the actual Text now lives inside the
         // Loader below, so its implicitWidth isn't accessible from here.
@@ -615,7 +1099,7 @@ Item {
         opacity: _hovered ? 1.0 : 0.7
         z: 200
 
-        property real _plScale: cardWrapper.height > 0 ? cardWrapper.height / 450 : 1
+        property real _plScale: favBadge._scale
         property real _offset:  favBadge._favVisible ? width : (width - favBadge.width)
         property bool _hovered: false
         property int  _plPos:   {
@@ -636,6 +1120,7 @@ Item {
         // cards actually in a playlist (most cards aren't).
         Loader {
             anchors.fill: parent
+            opacity: root.cardOpacity * root._poseAlpha * (root.backShown ? 0 : 1)
             active: playlistBadge.visible
             sourceComponent: Item {
                 anchors.fill: parent

@@ -63,6 +63,7 @@ void WpePreviewItem::startWpe()
         "--headless-pipe", QString("%1x%2").arg(w).arg(h),
         "--fps", QString::number(m_fps),
         "--silent",
+        "--no-audio-processing",
         "--disable-mouse",
         "--disable-parallax",
         m_scenePath

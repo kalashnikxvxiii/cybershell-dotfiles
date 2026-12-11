@@ -16,6 +16,8 @@
 //
 // Selective sides (default true):
 //      showTop / showRight / showBottom / showLeft
+//   polygon: [[x, y], ...] (0..1 of the size) replaces the box, e.g. a hexagon
+//
 // Usage examples:
 //
 //   // Dashboard panel (cut TR + BL, 32px)
@@ -64,8 +66,24 @@ Shape {
     property bool showBottom: true
     property bool showLeft: true
 
+    // Any polygon instead of the cut box: [[x, y], ...] in 0..1 of the
+    // size, closed, every side shown. Cuts, radii and sides are ignored.
+    property var polygon: []
+    readonly property string _polyPath: {
+        const p = root.polygon
+        if (!p || p.length < 3) return ""
+        const i = root.inset
+        const w = root.width - 2 * i
+        const h = root.height - 2 * i
+        let d = ""
+        for (let k = 0; k < p.length; k++)
+            d += (k ? "L " : "M ") + (i + p[k][0] * w) + " " + (i + p[k][1] * h) + " "
+        return d + "Z"
+    }
+
     // Closed path for fill
     readonly property string _fillPath: {
+        if (root._polyPath) return root._polyPath
         const i   = root.inset
         const w   = root.width  - i
         const h   = root.height - i
@@ -109,6 +127,7 @@ Shape {
 
     // Open path for stroke (uses M to lift the pen on hidden sides)
     readonly property string _strokePath: {
+        if (root._polyPath) return root._polyPath
         const i = root.inset
         const w = root.width - i
         const h = root.height - i

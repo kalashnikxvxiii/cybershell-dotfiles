@@ -35,9 +35,156 @@ QtObject {
     }
     onPickerOpenChanged: _writeOpen()
 
+    // The Card hand's backdrop covers the whole screen, and the bar (another
+    // process, Top layer) would sit over it: while the hand is open the bar on
+    // that screen is held hidden through this file, read by BarState. Only the
+    // bar is hidden, its reserved strip stays, so windows do not move.
+    // Startup writes it empty too, so a crash cannot leave a bar hidden.
+    readonly property string barHoldFile: Quickshell.env("XDG_RUNTIME_DIR") + "/qs-bar-hold"
+    readonly property string _barHold: pickerOpen && layoutMode === "hand" ? activeScreen : ""
+    function _writeBarHold() {
+        Quickshell.execDetached(["sh", "-c", 'printf %s "$1" > "$2"', "sh", root._barHold, root.barHoldFile])
+    }
+    on_BarHoldChanged: _writeBarHold()
+
     // -- Contrast Scrim ----------------------------------
     // Runtime only: off until the user asks for it
     property bool scrimEnabled: false
+
+    // -- Picker layout -----------------------------------
+    // How the picker arranges its cards. "slices" is the original carousel;
+    // the other geometries are ported from skwd-wall (MIT, liixini/skwd-wall)
+    readonly property var layoutModes: ["slices", "depth", "hand", "wall", "geometric", "collection"]
+    property string layoutMode: "slices"
+    // The Wall's arrangement (skwd GridLayout); the layout file keeps it
+    // after the mode ("wall masonry")
+    readonly property var wallVariants: ["uniform", "brick", "masonry", "justified", "editorial", "cylinder"]
+    property string wallVariant: "uniform"
+    // Geometric's column curve and card shape (skwd HexCurve, HexShape),
+    // third and fourth in the layout file
+    readonly property var hexCurves: ["arc", "flat", "wave", "s", "cylinder"]
+    property string hexCurve: "arc"
+    readonly property var hexShapes: ["hexagon", "triangle", "diamond", "rhombus"]
+    property string hexShape: "hexagon"
+
+    function cycleLayout(step) {
+        var n = layoutModes.length
+        var i = layoutModes.indexOf(layoutMode)
+        layoutMode = layoutModes[(i + (step || 1) + n) % n]
+        _saveLayout()
+    }
+
+    function cycleWallVariant(step) {
+        var n = wallVariants.length
+        var i = wallVariants.indexOf(wallVariant)
+        wallVariant = wallVariants[(i + (step || 1) + n) % n]
+        _saveLayout()
+    }
+
+    function cycleHexCurve(step) {
+        var n = hexCurves.length
+        var i = hexCurves.indexOf(hexCurve)
+        hexCurve = hexCurves[(i + (step || 1) + n) % n]
+        _saveLayout()
+    }
+
+    function cycleHexShape(step) {
+        var n = hexShapes.length
+        var i = hexShapes.indexOf(hexShape)
+        hexShape = hexShapes[(i + (step || 1) + n) % n]
+        _saveLayout()
+    }
+
+    function _saveLayout() { _layoutStore.setText([layoutMode, wallVariant, hexCurve, hexShape].join(" ")) }
+
+    // Read blocking: the picker builds its first layout from it
+    property var _layoutStore: FileView {
+        path: Quickshell.env("HOME") + "/.cache/wallpaper-picker/layout"
+        blockLoading: true
+        printErrors: false
+    }
+
+    // The layouts' stages (skwd's grid and hex stage), in skwd's units:
+    // degrees, percent, pixels. kind: "wall" | "hex". Edited live from the
+    // STAGE tab, kept in stage.json with the user's presets.
+    readonly property var _stageBase: ({
+        scale: 100, offsetX: 0, offsetY: 0, rotation: 0, perspective: 0, depthAngle: 0, shearX: 0, shearY: 0
+    })
+    readonly property var wallStageDefaults: Object.assign({}, _stageBase,
+        { flowWave: 0, flowFreq: 1, scatter: 0, variance: 0 })
+    // Geometric: the grid (size is skwd's r, the hexagon's radius), the
+    // curve and skwd's deforms (lens, orbit, twist, scatter)
+    readonly property var hexStageDefaults: Object.assign({}, _stageBase, {
+        rows: 3, cols: 9, size: 84, aspect: 100, gapX: 6, gapY: 6, stagger: 50,
+        strength: 1.2, freq: 1, lens: 0, lensRadius: 620, orbit: 0, orbitRadius: 620, twist: 0, scatter: 0
+    })
+    // Collection: skwd's stack (card size in % of the screen height,
+    // spacing in % of the card, visible cards) seen from above: the
+    // cards lean back by lean degrees, the camera looks down by pitch
+    readonly property var colStageDefaults: ({ size: 42, spacing: 17, count: 7, lean: 34, pitch: 64 })
+    property var wallStage: wallStageDefaults
+    property var hexStage: hexStageDefaults
+    property var colStage: colStageDefaults
+    property var wallStagePresets: []       // [{ name, stage }]
+    property var hexStagePresets: []
+    property var colStagePresets: []
+
+    function stageOf(kind) { return kind === "hex" ? hexStage : kind === "col" ? colStage : wallStage }
+    function stagePresetsOf(kind) { return kind === "hex" ? hexStagePresets : kind === "col" ? colStagePresets : wallStagePresets }
+    function stageDefaultsOf(kind) { return kind === "hex" ? hexStageDefaults : kind === "col" ? colStageDefaults : wallStageDefaults }
+    function _putStage(kind, m) {
+        if (kind === "hex") hexStage = m
+        else if (kind === "col") colStage = m
+        else wallStage = m
+        _stageSave.restart()
+    }
+    function _putPresets(kind, list) {
+        if (kind === "hex") hexStagePresets = list
+        else if (kind === "col") colStagePresets = list
+        else wallStagePresets = list
+        _stageSave.restart()
+    }
+    function setStage(kind, key, v) {
+        var m = Object.assign({}, stageOf(kind))
+        m[key] = v
+        _putStage(kind, m)
+    }
+    function applyStage(kind, s) {
+        _putStage(kind, Object.assign({}, stageDefaultsOf(kind), s))
+    }
+    function saveStagePreset(kind, name) {
+        var list = stagePresetsOf(kind).filter(p => p.name !== name)
+        list.push({ name: name, stage: Object.assign({}, stageOf(kind)) })
+        _putPresets(kind, list)
+    }
+    function deleteStagePreset(kind, name) {
+        _putPresets(kind, stagePresetsOf(kind).filter(p => p.name !== name))
+    }
+
+    // A slider drag changes it every frame: write once it settles
+    property var _stageSave: Timer {
+        interval: 400
+        onTriggered: root._stageStore.setText(JSON.stringify({
+            stage: root.wallStage, presets: root.wallStagePresets,
+            hexStage: root.hexStage, hexPresets: root.hexStagePresets,
+            colStage: root.colStage, colPresets: root.colStagePresets }))
+    }
+    property var _stageStore: FileView {
+        path: Quickshell.env("HOME") + "/.cache/wallpaper-picker/stage.json"
+        blockLoading: true
+        printErrors: false                  // no file = flat stages
+        onLoaded: {
+            try {
+                var j = JSON.parse(text())
+                root.wallStage = Object.assign({}, root.wallStageDefaults, j.stage || {})
+                root.wallStagePresets = Array.isArray(j.presets) ? j.presets : []
+                root.hexStage = Object.assign({}, root.hexStageDefaults, j.hexStage || {})
+                root.hexStagePresets = Array.isArray(j.hexPresets) ? j.hexPresets : []
+                root.colStage = Object.assign({}, root.colStageDefaults, j.colStage || {})
+                root.colStagePresets = Array.isArray(j.colPresets) ? j.colPresets : []
+            } catch (e) {}
+        }
+    }
 
     // -- Filter state -------------------------------------
     // macro: "all" | "awww" | "wpe"
@@ -237,7 +384,13 @@ QtObject {
     readonly property real _startupMs: Date.now()
 
     Component.onCompleted: {
+        var savedLayout = _layoutStore.text().trim().split(" ")
+        if (layoutModes.indexOf(savedLayout[0]) >= 0) layoutMode = savedLayout[0]
+        if (wallVariants.indexOf(savedLayout[1]) >= 0) wallVariant = savedLayout[1]
+        if (hexCurves.indexOf(savedLayout[2]) >= 0) hexCurve = savedLayout[2]
+        if (hexShapes.indexOf(savedLayout[3]) >= 0) hexShape = savedLayout[3]
         _writeOpen()
+        _writeBarHold()
         _toggleInitProc.running = true
         _initProc.running = true
         _catalogProc.running = true

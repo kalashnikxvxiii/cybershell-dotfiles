@@ -51,7 +51,7 @@ Scope {
             id: leftSideInput
             x: bar.leftSide.x - 8
             y: win.barHeight
-            width: BarState.isVisibleOn(root.screen.name) ? bar.leftSide.width + 16 : 0
+            width: BarState.isShownOn(root.screen.name) ? bar.leftSide.width + 16 : 0
             height: bar.sidesBottom - win.barHeight
             intersection: Intersection.Subtract
         }
@@ -59,7 +59,7 @@ Scope {
             id: rightSideInput
             x: bar.rightSide.x - 8
             y: win.barHeight
-            width: BarState.isVisibleOn(root.screen.name) ? bar.rightSide.width + 16 : 0
+            width: BarState.isShownOn(root.screen.name) ? bar.rightSide.width + 16 : 0
             height: bar.sidesBottom - win.barHeight
             intersection: Intersection.Subtract
         }
