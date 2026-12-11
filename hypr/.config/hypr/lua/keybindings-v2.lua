@@ -95,14 +95,6 @@ bind(mod("B"),     run("uwsm app -- zen-browser"),                  "Browser",  
 -- Always through discord-guard: it repairs the asars broken by the Vencord
 -- repatch and enforces software video decoding.
 bind(mod("D"),     run("~/.local/bin/discord-guard"),   "Discord",       "Start Discord safely")
--- Capri on/off (server + GUI + body); gamemode moves her to the RX 6600 on its own
-bind(mod("SHIFT + C"), run("fish -c 'capri toggle'"),  "Capri",         "Start or stop Capri")
--- answer her yes/no bubble without focusing the body (soul.py)
-bind(mod("SHIFT + Y"), run("fish -c 'capri yes'"),      "Capri yes",     "Approve what Capri asked")
-bind(mod("SHIFT + N"), run("fish -c 'capri no'"),      "Capri no",      "Refuse what Capri asked")
--- Capri's ears for K (~/Documenti/GitHub/capri-brain/listening.py): dictation types where the cursor is, captions of what you hear
-bind(mod("SHIFT + D"), run("~/Documenti/GitHub/capri-brain/listening.py dictation"),          "Dictation", "Press, talk, press again: Capri types it")
-bind(mod("SHIFT + L"), run("~/Documenti/GitHub/capri-brain/listening.py captions toggle"), "Captions",  "Live captions of the PC audio")
 bind(mod("SPACE"), run("qs ipc call launcher toggle"),  "Launcher",      "Search and start apps")
 bind(mod("A"),     panel_toggle("ai", "%s|"),           "AI drawer",     "Chat panel on this screen")
 bind(mod("M"),     panel_toggle("manga", "%s_"),        "Manga",         "Library and reader")

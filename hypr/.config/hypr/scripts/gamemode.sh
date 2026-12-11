@@ -2,6 +2,7 @@
 # gamemode.sh [on|off] — toggle effetti compositor per gaming (senza argomento: toggle)
 source "$(dirname "$0")/hyprctl-lua-compat.sh"
 THEMER="$(dirname "$0")/wallpaper-themer.sh"
+PRIVATE="$HOME/.config/hypr/gamemode-private.sh"
 
 # gamemoded outlives Hyprland restarts and keeps the old signature in its env
 export HYPRLAND_INSTANCE_SIGNATURE="$(ls -t "/run/user/$(id -u)/hypr" | head -1)"
@@ -33,8 +34,8 @@ if [ "$TURN_ON" = 1 ]; then
             sleep 1
         done
     ) >/dev/null 2>&1 &
-    # Capri lascia la 5070 al gioco e passa sulla RX 6600 (se spenta segna solo la modalità)
-    "$HOME/.local/bin/capri-mode" game
+    # Machine-only additions, outside dotfiles
+    [ -x "$PRIVATE" ] && "$PRIVATE" on
     he 'hl.config({
         animations  = { enabled = false },
         decoration  = {
@@ -81,6 +82,6 @@ else
     systemctl --user start qs@wallpaper.service
     qs ipc call hud gamePause false >/dev/null 2>&1
     "$THEMER" wpe-resume
-    "$HOME/.local/bin/capri-mode" normal
+    [ -x "$PRIVATE" ] && "$PRIVATE" off
     hyprctl notify 1 4000 "rgb(ea00d9)" "  GAMEMODE OFF"
 fi

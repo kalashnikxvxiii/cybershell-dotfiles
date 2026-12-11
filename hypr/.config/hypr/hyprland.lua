@@ -27,6 +27,7 @@ require("plugins")
 require("input")
 require("keybindings-v2")
 pcall(require, "user-binds")
+pcall(require, "private")  -- machine-only binds, outside dotfiles
 require("rules")
 require("games")
 require("autostart")
