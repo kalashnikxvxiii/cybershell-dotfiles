@@ -58,7 +58,6 @@ kde               = { template = 'kde_colors',            target = '~/.local/sha
 qt6ct             = { template = 'qt6ct_palette',         target = '~/.config/qt6ct/colors/cyberpunk.conf' }
 konsole           = { template = 'konsole_colors',        target = '~/.local/share/konsole/Cyberpunk-Wallust.colorscheme' }
 fastfetch         = { template = 'fastfetch_config',      target = '~/.config/fastfetch/config.jsonc' }
-spicetify         = { template = 'spicetify_marketplace', target = '~/.config/spicetify/Themes/marketplace/color.ini' }
 vencord_quickcss  = { template = 'vencord_quickcss',      target = '~/.config/Vencord/settings/quickCss.css' }
 heroic            = { template = 'heroic_theme',          target = '~/.config/heroic/themes/cyberpunk-wallust.css' }
 prism             = { template = 'prism_theme',           target = '~/.local/share/PrismLauncher/themes/Cyberpunk-Wallust/theme.json' }
@@ -75,5 +74,4 @@ pkill -SIGUSR1 kitty 2>/dev/null || true
 find /run/user/$(id -u) /tmp -maxdepth 3 -name 'nvim.*.0' 2>/dev/null | while read sock; do
   nvim --server "$sock" --remote-send ':WallustReload<CR>' 2>/dev/null || true
 done
-bash ~/.config/wallust/hooks/spicetify-wallust-reload.sh 2>/dev/null || true
 """

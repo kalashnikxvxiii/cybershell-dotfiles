@@ -40,5 +40,4 @@ hl.on("hyprland.start", function()
     -- hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")    -- fix Qt theme in portal
     tray_exec("xwaylandvideobridge")                                                                   -- Discord screen share
     hl.exec_cmd("~/.local/bin/discord-guard")                                                          -- Discord (wrapper: ripara gli asar rotti dal repatch Vencord)
-    hl.exec_cmd("spicetify watch -l -s")                                                               -- wallust spicetify
 end)
